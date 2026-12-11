@@ -30,14 +30,12 @@ test('캘린더는 날짜별 목표 사이클과 완료 사이클을 보존한�
   assert.equal(day.completedCycles,1);
   assert.equal(day.status,'partial');
 });
-// 연간 히트맵은 기존 월별 기록 해석과 윤년 처리를 재사용한다.
-test('연간 히트맵은 윤년과 연말, 누적 완료 수를 보존한다',()=>{
-  const {calendarYear}=require('../ui/calendar.js');
-  const year=calendarYear(2024,'2024-03-01',{'2024-02-29':{blankCount:6,queryCount:2,complete:true}});
-  assert.equal(year.days.length,366);
-  assert.equal(year.days[59].date,'2024-02-29');
-  assert.equal(year.days[59].total,8);
-  assert.equal(year.days.at(-1).status,'future');
-  assert.equal(year.completed,1);
-  assert.equal(calendarYear(2025,'2025-12-31',{}).days.length,365);
+test('월별 달성 집계에서 인접한 달과 미래 날짜를 제외한다',()=>{
+  const completed={blankCount:6,queryCount:2,complete:true};
+  const history={'2025-12-31':completed,'2026-01-01':completed,'2026-01-02':completed};
+  const month=calendarMonth(2026,0,'2026-01-01',history);
+  assert.equal(month.days[0].status,'complete');
+  assert.equal(month.days[1].status,'future');
+  assert.equal(month.completed,1);
+  assert.equal(calendarMonth(2026,-1,'2026-01-01',history).days.at(-1).date,'2025-12-31');
 });

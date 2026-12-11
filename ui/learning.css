@@ -37,10 +37,7 @@ html,body{height:100%}body{height:100dvh;min-height:0}.topbar{flex-shrink:0}
 .catalog-table-wrap{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--bg)}.catalog-table{width:100%;border-collapse:collapse;text-align:left}.catalog-table th{padding:16px 20px;background:var(--panel);color:var(--muted);font-weight:500}.catalog-table td{padding:16px 20px;border-top:1px solid var(--line);font-size:13px}.catalog-table td:first-child{width:100px;color:var(--muted)}.catalog-table td:nth-child(3){width:100px}.catalog-table td:last-child{width:240px;color:var(--muted)}.catalog-table tbody tr:has(button){cursor:pointer}.catalog-table tbody tr:has(button):hover{background:var(--hover)}.catalog-title{display:block;width:100%;border:0;background:none;padding:0;text-align:left;color:var(--text);cursor:pointer;font-weight:600}.catalog-table .catalog-solved{color:var(--success)!important}.catalog-level{color:var(--learn-accent)}.catalog-empty{text-align:center;padding:45px!important}.catalog-title:focus-visible{outline-offset:6px}
 #query-learning-bar{gap:18px}#query-learning-bar>span{flex:1}body[data-mode="query"] .brief-panel{width:var(--brief);min-width:360px}
 /* 달력과 전체 과정은 선택한 테마의 색을 그대로 사용한다. */
-.learning-calendar{margin:28px 0;padding:24px;border:1px solid var(--line);border-radius:20px;background:var(--panel)}
-.calendar-controls{display:flex;align-items:center;gap:16px}.calendar-layout{display:grid;grid-template-columns:minmax(0,2fr) minmax(230px,1fr);gap:32px}.calendar-week,.calendar-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:7px}.calendar-week{text-align:center;margin-bottom:10px;color:var(--muted)}
-.calendar-day{display:flex;align-items:center;justify-content:space-between;min-height:48px;padding:10px;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--text);cursor:pointer}.calendar-day small{color:var(--muted)}.calendar-day[data-status="partial"]{background:var(--learn-soft)}.calendar-day[data-status="complete"]{background:var(--learn-accent);color:var(--on-accent)}.calendar-day[data-status="complete"] small{color:inherit}.calendar-day[aria-current="date"]{border:2px solid var(--learn-accent)}.calendar-day[aria-pressed="true"]{outline:2px solid var(--text);outline-offset:2px}.calendar-day:disabled{opacity:.35;cursor:default}.calendar-legend,#calendar-detail p{color:var(--muted);line-height:1.7}#calendar-detail{padding:12px 20px;border-left:1px solid var(--line)}#calendar-detail strong{font-size:28px}.curriculum-heading{grid-column:1/-1;margin:24px 0 4px}#lesson-prompt{white-space:pre-line}#blank-code{white-space:pre-wrap;overflow-wrap:anywhere}
-@media(max-width:850px){.calendar-layout{grid-template-columns:1fr}#calendar-detail{border-left:0;border-top:1px solid var(--line)}.calendar-controls{gap:8px}}
+.curriculum-heading{grid-column:1/-1;margin:24px 0 4px}#lesson-prompt{white-space:pre-line}#blank-code{white-space:pre-wrap;overflow-wrap:anywhere}
 
 /* 완료 후에도 다음 6+2 사이클을 같은 자리에서 시작한다. */
 .daily-actions{display:flex;flex-wrap:wrap;gap:12px}.daily-actions #start-extra.secondary{background:var(--selected);color:var(--accent);border:1px solid var(--accent)}
@@ -55,30 +52,41 @@ html,body{height:100%}body{height:100dvh;min-height:0}.topbar{flex-shrink:0}
 .daily-progress>span,.section-heading span,.home-row small,.home-row-action,.home-row-meta,.unit-card .unit-state{font-size:12px}
 #daily-goal-detail{font-weight:600;color:var(--learn-accent)}
 .unit-card>span:nth-child(2){min-width:0}.unit-card strong{overflow-wrap:anywhere}.unit-state{flex-shrink:0}
-.learning-calendar{padding:16px 0;border:0;border-top:1px solid var(--line);border-radius:0}
-.learning-calendar>summary{cursor:pointer;font-weight:600;padding:8px 4px}
-.home-row:focus-visible,.learning-calendar>summary:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.home-row:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .review-items{gap:0}.review-item{gap:20px;padding:16px 4px;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none}
 .review-item>div{min-width:0;overflow-wrap:anywhere}.review-item .button{flex-shrink:0}
 .review-empty{padding:18px 4px;border:0;border-bottom:1px solid var(--line);border-radius:0}
-/* 학습 기록은 기존 테마 색과 날짜 집계를 사용하는 연간 히트맵이다. */
-.heatmap-scroll{overflow-x:auto;padding:12px 4px 20px}
-.heatmap-months{display:grid;grid-template-columns:repeat(12,1fr);min-width:850px;margin-left:28px;margin-bottom:12px;color:var(--muted);font-size:12px}
-.heatmap-layout{display:flex;gap:8px;min-width:878px}
-.heatmap-week{display:grid;grid-template-rows:repeat(7,18px);gap:4px;width:20px;color:var(--muted);font-size:11px;line-height:18px}
-#calendar-days{display:grid;grid-template-rows:repeat(7,18px);grid-auto-flow:column;grid-auto-columns:minmax(12px,1fr);gap:4px;flex:1}
-#calendar-days .calendar-day{display:block;min-height:0;padding:0;border-radius:3px;border:1px solid var(--line);background:var(--panel);width:100%;height:18px}
-#calendar-days [data-intensity="1"]{background:color-mix(in srgb,var(--accent) 25%,var(--panel))}
-#calendar-days [data-intensity="2"]{background:color-mix(in srgb,var(--accent) 45%,var(--panel))}
-#calendar-days [data-intensity="3"]{background:color-mix(in srgb,var(--accent) 70%,var(--panel))}
-#calendar-days [data-intensity="4"]{background:var(--accent)}
-#calendar-days [data-status="future"]{background:none;border-style:dashed;opacity:.4}
-#calendar-days [aria-current="date"]{border:2px solid var(--text)}
-#calendar-days .calendar-day:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.calendar-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(220px,27%);align-items:start;gap:28px}
+.calendar-controls{display:flex;align-items:center;gap:8px}
+.calendar-controls h2{margin:0;min-width:8.5em;text-align:center;font-size:18px;font-variant-numeric:tabular-nums}
+#calendar-today{margin-left:auto}
+#activity-summary{margin:14px 0 18px;color:var(--muted)}
+.calendar-week,#calendar-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}
+.calendar-week{margin-bottom:8px;text-align:center;color:var(--muted)}
+.calendar-day{display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;gap:5px;min-width:0;min-height:60px;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--heatmap-fill,var(--bg));cursor:pointer;font-variant-numeric:tabular-nums}
+.calendar-date{font-weight:600}
+.calendar-count{align-self:flex-end;white-space:nowrap}
+#activity-screen [data-intensity="1"]{--heatmap-fill:color-mix(in srgb,var(--accent) 25%,var(--bg))}
+#activity-screen [data-intensity="2"]{--heatmap-fill:color-mix(in srgb,var(--accent) 45%,var(--bg))}
+#activity-screen [data-intensity="3"]{--heatmap-fill:color-mix(in srgb,var(--accent) 70%,var(--bg))}
+#activity-screen [data-intensity="4"]{--heatmap-fill:var(--accent)}
+.calendar-day[data-intensity="4"]{color:var(--on-accent)}
+@supports(color:contrast-color(white)){
+  .calendar-day:enabled:not([data-intensity="0"]){color:contrast-color(var(--heatmap-fill))}
+}
+.calendar-day:disabled{background:transparent;color:var(--muted);border-style:dashed;cursor:default}
+.calendar-day[aria-current="date"]{border-color:var(--accent)}
+.calendar-day[aria-pressed="true"]{outline:2px solid var(--text);outline-offset:1px}
+.calendar-day:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .heatmap-legend{display:flex;flex-wrap:wrap;align-items:center;gap:12px;font-size:12px;color:var(--muted)}
-.heatmap-legend span{display:inline-flex;align-items:center;gap:5px}.heatmap-legend span::before{content:"";width:14px;height:14px;border:1px solid var(--line);border-radius:3px;background:var(--panel)}
-.heatmap-legend [data-intensity="1"]::before{background:color-mix(in srgb,var(--accent) 25%,var(--panel))}.heatmap-legend [data-intensity="2"]::before{background:color-mix(in srgb,var(--accent) 45%,var(--panel))}.heatmap-legend [data-intensity="3"]::before{background:color-mix(in srgb,var(--accent) 70%,var(--panel))}.heatmap-legend [data-intensity="4"]::before{background:var(--accent)}
-#activity-screen #calendar-detail{border-left:0;border-top:1px solid var(--line);padding:24px 0;margin-top:28px}#calendar-detail h2{font-size:18px}#activity-summary{color:var(--muted)}
+.heatmap-legend span{display:inline-flex;align-items:center;gap:5px}
+.heatmap-legend span::before{content:"";width:14px;height:14px;border:1px solid var(--line);border-radius:3px;background:var(--heatmap-fill,var(--bg))}
+#calendar-detail{padding:18px 20px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+#calendar-detail h2{margin:0;font-size:17px}
+#calendar-detail strong{font-size:24px}
+#calendar-detail p{margin:8px 0;color:var(--muted);line-height:1.6}
+#calendar-detail p:last-child{margin-bottom:0}
+@media(max-width:760px){.calendar-layout{grid-template-columns:1fr;gap:12px}.calendar-day{padding:5px}.calendar-week,#calendar-days{gap:5px}}
 
 /* 숫자와 막대를 함께 표시해 테마 색상에만 의존하지 않고 진도를 읽는다. */
 .concept-progress{padding:20px;margin:20px 0;background:var(--panel);border:1px solid var(--line);border-radius:12px}.concept-progress strong{font-size:22px}.concept-progress p{margin:10px 0 0;color:var(--muted)}.concept-progress progress,.unit-copy progress{display:block;width:100%;height:8px;margin-top:12px;accent-color:var(--learn-accent)}.unit-copy{flex:1;min-width:0}.unit-copy progress{max-width:420px;height:6px}#lesson-tables h2{font-size:16px}#lesson-tables details{margin-top:12px}#lesson-tables summary{cursor:pointer}

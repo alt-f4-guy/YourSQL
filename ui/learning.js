@@ -4,7 +4,7 @@
   let data,workspace,mode='today',session=[],sessionIndex=0,sessionKind='daily',card,working=false;
   const drafts=new Map();
   let lastDailyState,reminderPending;
-  let calendarDate,selectedDate;
+  let selectedDate;
   let queryLevel='all',querySearch='',catalogScroll=0;
   const node=(tag,text,className)=>{const el=document.createElement(tag);if(text!==undefined)el.textContent=text;if(className)el.className=className;return el;};
   const error=e=>{$('learning-error').textContent=e.message||String(e);$('learning-error').hidden=false;};
@@ -109,14 +109,19 @@
   }
   function renderCalendar(){
     const today=data.today.date;
-    if(!calendarDate)calendarDate=new Date(`${today}T12:00:00`);
-    if(!selectedDate)selectedDate=calendarDate.getFullYear()===Number(today.slice(0,4))?today:`${calendarDate.getFullYear()}-01-01`;
-    const month=calendarYear(calendarDate.getFullYear(),today,data.history);
-    $('calendar-month').textContent=`${month.year}년`;
-    $('calendar-next').disabled=month.year>=Number(today.slice(0,4));
-    $('activity-summary').textContent=`${month.days.filter(d=>d.total>0&&d.status!=='future').length}일 학습 · ${month.days.filter(d=>d.status!=='future').reduce((sum,d)=>sum+d.total,0)}문제 완료 · 목표 달성 ${month.completed}일`;
-    $('calendar-days').replaceChildren();
-    for(let i=0;i<month.offset;i++)$('calendar-days').append(node('span'));
+    if(!selectedDate||selectedDate>today)selectedDate=today;
+    const [year,monthNumber]=selectedDate.split('-').map(Number);
+    const month=calendarMonth(year,monthNumber-1,today,data.history);
+    const heading=$('calendar-month'),label=`${year}년 ${monthNumber}월`;
+    if(heading.textContent!==label)heading.textContent=label;
+    $('calendar-next').disabled=selectedDate.slice(0,7)===today.slice(0,7);
+    const studied=month.days.filter(d=>d.total>0&&d.status!=='future');
+    $('activity-summary').textContent=`${studied.length}일 학습 · ${studied.reduce((sum,d)=>sum+d.total,0)}문제 완료 · 목표 달성 ${month.completed}일`;
+    const grid=$('calendar-days');
+    grid.replaceChildren();
+    for(let i=0;i<month.offset;i++){
+      const spacer=node('span');spacer.setAttribute('aria-hidden','true');grid.append(spacer);
+    }
     for(const d of month.days){
       const b=node('button',undefined,'calendar-day');b.type='button';b.dataset.date=d.date;b.dataset.status=d.status;
       b.dataset.intensity=d.total>=16?'4':d.total>=8?'3':d.total>=4?'2':d.total?'1':'0';
@@ -125,17 +130,45 @@
       if(d.date===today)b.setAttribute('aria-current','date');
       b.setAttribute('aria-label',`${d.date} · ${d.status==='future'?'예정':`${d.total}문제 완료${d.status==='complete'?' · 목표 달성':''}`}`);
       b.title=b.getAttribute('aria-label');
-      b.append(node('small',d.total?`${d.total}${d.status==='complete'?' ✓':''}`:'·','sr-only'));
-      b.addEventListener('click',()=>{selectedDate=d.date;renderCalendar();$('calendar-days').querySelector(`[data-date="${selectedDate}"]`).focus({preventScroll:true});});$('calendar-days').append(b);
+      b.append(node('span',Number(d.date.slice(-2)),'calendar-date'));
+      if(d.status!=='future'&&(d.total||d.status==='complete')){
+        b.append(node('small',`${d.total}${d.status==='complete'?' ✓':''}`,'calendar-count'));
+      }
+      b.addEventListener('click',()=>selectCalendarDay(d.date));
+      grid.append(b);
     }
-    const selected=month.days.find(d=>d.date===selectedDate)||month.days[0];
-    const cycleDetail=selected.goalCycles===null?'사이클 상세를 확인할 수 없는 기존 기록입니다.':`목표 ${selected.goalCycles}사이클 · ${selected.completedCycles??0}사이클 완료`;
-    $('calendar-detail').replaceChildren(node('h2',`${selected.date.replaceAll('-','.')}의 기록`),node('p',selected.status==='complete'?'하루 목표 달성!':selected.recorded?'조금씩 쌓는 중':'저장된 학습 기록이 없어요'),node('strong',`${selected.total}문제 완료`),node('p',`빈칸 ${selected.blankCount}개 · 쿼리 ${selected.queryCount}개`),node('p',cycleDetail));
+    const selected=month.days.find(d=>d.date===selectedDate);
+    const detail=$('calendar-detail');
+    detail.replaceChildren(node('h2',`${selected.date.replaceAll('-','.')}의 기록`),node('p',selected.status==='complete'?'하루 목표 달성!':selected.recorded?'저장된 학습 내역':'저장된 학습 기록이 없어요'),node('strong',`${selected.total}문제 완료`),node('p',`빈칸 ${selected.blankCount}개 · 쿼리 ${selected.queryCount}개`));
+    if(selected.recorded){
+      const cycles=selected.goalCycles===null?'사이클 상세를 확인할 수 없는 기존 기록입니다.':`목표 ${selected.goalCycles}사이클 · ${selected.completedCycles??0}사이클 완료`;
+      detail.append(node('p',cycles));
+    }
   }
-  for(const [id,offset] of [['calendar-prev',-1],['calendar-next',1]])$(id).addEventListener('click',()=>{calendarDate=new Date(calendarDate.getFullYear()+offset,0,1);selectedDate=null;renderCalendar();});
+  function selectCalendarDay(date){
+    selectedDate=date;
+    renderCalendar();
+    $('calendar-days').querySelector('[aria-pressed="true"]').focus();
+  }
+  for(const [id,offset] of [['calendar-prev',-1],['calendar-next',1]])$(id).addEventListener('click',()=>{
+    const [year,month]=selectedDate.split('-').map(Number);
+    const first=new Date(year,month-1+offset,1);
+    const date=calendarDateKey(first.getFullYear(),first.getMonth(),1),today=data.today.date;
+    selectedDate=date.slice(0,7)===today.slice(0,7)?today:date;
+    renderCalendar();
+    if($(id).disabled)$('calendar-today').focus();
+  });
   // 한 번의 탭으로 진입하고 방향키로 일·주 단위 이동한다.
-  $('calendar-days').addEventListener('keydown',e=>{const offset={ArrowUp:-1,ArrowDown:1,ArrowLeft:-7,ArrowRight:7}[e.key];if(!offset||!e.target.dataset.date)return;e.preventDefault();const days=[...$('calendar-days').querySelectorAll('button')],next=days[days.indexOf(e.target)+offset];if(next&&!next.disabled)next.click();});
-  $('calendar-today').addEventListener('click',()=>{calendarDate=null;selectedDate=null;renderCalendar();});
+  $('calendar-days').addEventListener('keydown',e=>{
+    const offset={ArrowLeft:-1,ArrowRight:1,ArrowUp:-7,ArrowDown:7}[e.key];
+    if(!offset||!e.target.dataset.date)return;
+    e.preventDefault();
+    const [year,month,day]=e.target.dataset.date.split('-').map(Number);
+    const next=new Date(year,month-1,day+offset);
+    const date=calendarDateKey(next.getFullYear(),next.getMonth(),next.getDate());
+    if(date<=data.today.date)selectCalendarDay(date);
+  });
+  $('calendar-today').addEventListener('click',()=>selectCalendarDay(data.today.date));
   // 기존 문제·단계·풀이 상태를 재사용하고 목록 화면에서만 탐색한다.
   function renderQueryMission(){
     const current=workspace?.current(),t=data.today;

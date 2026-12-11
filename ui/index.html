@@ -12,7 +12,7 @@
 </head>
 <body data-mode="today">
   <header class="topbar">
-    <div class="brand" aria-label="YourSQL"><span>YourSQL</span><strong><small>0.0.14</small></strong></div>
+    <div class="brand" aria-label="YourSQL"><span>YourSQL</span><strong><small>0.0.15</small></strong></div>
     <div class="engine"><span id="engine-dot" class="status-dot"></span><span id="engine-text">엔진 확인 중</span><button id="retry-engine" class="link-button" type="button">재연결</button></div>
     <div class="top-actions"><button id="open-settings" class="button ghost" type="button">설정</button><span id="save-status" aria-live="polite">초안 불러오는 중</span><button id="import-pack" class="button ghost" type="button">문제팩 가져오기</button><button id="open-study" class="button ghost" type="button">연속 학습일수</button><button id="open-history" class="button ghost" type="button">오답 기록</button></div>
   </header>
@@ -45,12 +45,22 @@
       <button class="link-button" data-open="activity">전체 학습 기록 보기 →</button>
     </section>
     <section id="activity-screen" hidden>
-      <div class="learning-heading"><div><h1>학습 기록</h1><p>하루씩 쌓아 온 SQL 연습을 돌아보세요.</p></div><div class="calendar-controls"><button id="calendar-prev" class="link-button" aria-label="이전 연도">←</button><strong id="calendar-month"></strong><button id="calendar-next" class="link-button" aria-label="다음 연도">→</button><button id="calendar-today" class="link-button">올해</button></div></div>
-      <p id="activity-summary"></p>
-      <div class="heatmap-scroll"><div class="heatmap-months" aria-hidden="true"><span>1월</span><span>2월</span><span>3월</span><span>4월</span><span>5월</span><span>6월</span><span>7월</span><span>8월</span><span>9월</span><span>10월</span><span>11월</span><span>12월</span></div><div class="heatmap-layout"><div class="heatmap-week" aria-hidden="true"><span>일</span><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span>토</span></div><div id="calendar-days" role="group" aria-label="날짜별 완료 문제 수, 방향키로 날짜 이동"></div></div></div>
-      <p class="heatmap-legend">완료 문제 수 <span data-intensity="0">0</span><span data-intensity="1">1–3</span><span data-intensity="2">4–7</span><span data-intensity="3">8–15</span><span data-intensity="4">16+</span> · 점선은 미래 날짜</p>
-      <p class="calendar-legend">날짜를 선택하면 아래에 기록이 표시됩니다. 방향키로 날짜를 이동할 수 있습니다.</p>
-      <aside id="calendar-detail" aria-live="polite"></aside>
+      <div class="learning-heading"><h1>학습 기록</h1></div>
+      <div class="calendar-layout">
+        <div class="calendar-panel">
+          <div class="calendar-controls">
+            <button id="calendar-prev" class="button" type="button" aria-label="이전 달">←</button>
+            <h2 id="calendar-month" aria-live="polite"></h2>
+            <button id="calendar-next" class="button" type="button" aria-label="다음 달">→</button>
+            <button id="calendar-today" class="button" type="button">오늘</button>
+          </div>
+          <p id="activity-summary"></p>
+          <div class="calendar-week" aria-hidden="true"><span>일</span><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span>토</span></div>
+          <div id="calendar-days" role="group" aria-label="날짜별 완료 문제 수, 방향키로 날짜 이동"></div>
+          <p class="heatmap-legend">완료 문제 수 <span data-intensity="0">0</span><span data-intensity="1">1–3</span><span data-intensity="2">4–7</span><span data-intensity="3">8–15</span><span data-intensity="4">16+</span> · ✓ 목표 달성</p>
+        </div>
+        <aside id="calendar-detail" aria-live="polite"></aside>
+      </div>
     </section>
     <section id="concept-screen" hidden>
       <div class="learning-heading"><div><p class="eyebrow">개념 학습</p><h1>읽고, 떠올리고, 채워 보세요</h1><p>오늘의 여섯 문제를 이어 풀거나, 원하는 단원을 연습하세요.</p></div><button id="start-blanks" class="learn-primary">오늘의 빈칸 이어하기</button></div><p>5단계 · 40단원 · 빈칸 240문제 — 단원마다 기본 3문제와 변형 3문제</p><section class="concept-progress" aria-label="전체 개념 학습 진도"><strong id="concept-progress-summary"></strong><progress id="concept-progress-bar" aria-label="전체 개념 문제 완료율"></progress><p id="concept-progress-detail"></p></section><div id="concept-units" class="unit-grid"></div>
