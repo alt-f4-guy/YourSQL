@@ -8,6 +8,9 @@ const { validatePack, compareResults, hasFinalOrder } = require('../lib/core.cjs
 const {PracticeService}=require('../lib/service.cjs');
 const {needsExecution}=require('../lib/learning.cjs');
 const {solutionMutants,blankMutants}=require('./mutations.cjs');
+const display=require('node:vm').createContext({});
+require('node:vm').runInContext(require('node:fs').readFileSync(require('node:path').join(__dirname,'../ui/sql-format.js'),'utf8'),display);
+const {formatSQL}=display;
 const cards=require('../content/lessons.cjs').flatMap(unit=>unit.cards);
 
 async function main() {
@@ -60,6 +63,9 @@ async function main() {
           let result;
           try { result = await engine.query(problem.solution); } catch (error) { throw new Error(`${problem.id} · 데이터 ${index}: ${error.message}`,{cause:error}); }
           assert.deepEqual(result.columns,problem.columns,`${problem.id}: 열 이름`);
+          // 화면에 정리해 보여 주는 정답도 원문과 같은 결과를 내야 한다.
+          const shown=await engine.query(formatSQL(problem.solution));
+          assert.deepEqual([shown.columns,shown.rows],[result.columns,result.rows],`${problem.id}: 정리한 정답`);
           const check = checks.find(check=>check.id===problem.id);
           if (index === 0 && check) assert.equal(compareResults({...result,rows:check.rows},result,problem.ordered).passed,true,`${problem.id}: 독립 계산 예제`);
           if (problem.id==='level2_50'&&pack.datasets[index].name==='hidden_sparse') {

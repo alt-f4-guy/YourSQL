@@ -184,6 +184,12 @@ async function main(){
     assert.equal(await page.locator('#workspace').isVisible(),true);
     assert.equal(await page.locator('#sidebar').isVisible(),false);
     await page.locator('#editor').fill('SELECT 321 AS saved_draft');
+    // 해설의 정답은 여러 줄과 문법색으로 읽을 수 있어야 한다.
+    await page.locator('#solution').click();
+    await page.locator('#solution-dialog').waitFor({state:'visible'});
+    assert.match(await page.locator('#solution-sql').textContent(),/^SELECT[\s\S]+\nFROM /);
+    assert.ok(await page.locator('#solution-sql .sql-keyword').count()>1);
+    await page.keyboard.press('Escape');
     // 리셋은 알림의 실행 취소로 되돌릴 수 있어야 한다.
     await page.locator('#reset-sql').click();
     assert.notEqual(await page.locator('#editor').inputValue(),'SELECT 321 AS saved_draft');
