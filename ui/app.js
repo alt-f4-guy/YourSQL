@@ -24,7 +24,7 @@
     list: $('problem-list'), search: $('search'), count: $('problem-count'), solved: $('solved-count'), editor: $('editor'), lines: $('line-numbers'),
     save: $('save-status'), engineDot: $('engine-dot'), engineText: $('engine-text'), retry: $('retry-engine'), run: $('run'), submit: $('submit'), solution: $('solution'),
     resultTab: $('result-tab'), gradeTab: $('grade-tab'), result: $('result-panel'), grade: $('grade-panel'), summary: $('output-summary'),
-    historyDialog: $('history-dialog'), historyList: $('history-list'), solutionDialog: $('solution-dialog')
+    historyDialog: $('history-dialog'), historyList: $('history-list')
   };
 
   function node(tag, className, text) { const n = document.createElement(tag); if (className) n.className = className; if (text !== undefined) n.textContent = String(text); return n; }
@@ -123,12 +123,25 @@
     if (state.current && !await saveDraft(state.current.id, el.editor.value)) return false;
     const p = state.problems.find(item => item.id === id); if (!p) return false;
     state.current = p; state.reviewId = review ? id : null; state.reviewDue=reviewDue; $('review-banner').hidden = !review; if (review) state.hintCounts[id] = 0; renderProblem(p); el.editor.value = review ? state.progress[id]?.reviewDue===reviewDue?state.progress[id]?.reviewSql??'':'' : state.progress[id]?.sql ?? p.starter ?? ''; syncLines(); renderList(); updateActions();
-    clear(el.result); el.result.append(node('div', 'output-empty', '쿼리를 실행하면 결과가 여기에 표시됩니다.')); clear(el.grade); el.grade.append(node('div', 'output-empty', 'SQL을 제출하면 채점 결과가 여기에 표시됩니다.')); el.summary.textContent = ''; switchTab('result'); el.editor.focus();
+    clear(el.result); el.result.append(node('div', 'output-empty', '쿼리를 실행하면 결과가 여기에 표시됩니다.')); clear(el.grade); el.grade.append(node('div', 'output-empty', 'SQL을 제출하면 채점 결과가 여기에 표시됩니다.')); el.summary.textContent = ''; hideSolution(); switchTab('result'); el.editor.focus();
     return true;
   }
 
+  // 실수로 정답을 열지 않도록 해설 보기를 누른 문제에만 탭을 표시한다.
+  function hideSolution() { $('solution-tab').hidden = true; $('solution-explanation').textContent = ''; clear($('solution-sql')); }
+  async function showSolution() {
+    const id = state.current.id;
+    try {
+      const s = await api.solution(id); if (state.current?.id !== id) return;
+      $('solution-explanation').textContent = s.explanation || '해설이 없습니다.'; highlightSQL($('solution-sql'), formatSQL(s.sql || ''));
+      $('solution-tab').hidden = false; switchTab('solution'); $('solution-panel').scrollTop = 0;
+    } catch (e) { toast(e.message || '해설을 불러오지 못했습니다.', true); }
+  }
+
   function switchTab(tab) {
-    const result = tab === 'result'; el.resultTab.classList.toggle('active', result); el.gradeTab.classList.toggle('active', !result); el.resultTab.setAttribute('aria-selected', String(result)); el.gradeTab.setAttribute('aria-selected', String(!result)); el.result.hidden = !result; el.grade.hidden = result;
+    for (const name of ['result','grade','solution']) {
+      const active = name === tab; $(`${name}-tab`).classList.toggle('active', active); $(`${name}-tab`).setAttribute('aria-selected', String(active)); $(`${name}-panel`).hidden = !active;
+    }
   }
 
   function resultTable(columns, rows, caption) {
@@ -216,7 +229,7 @@
         const item = node('article', 'history-item'), info = node('div');
         info.append(node('strong', '', log.title || log.problemId), node('p', '', `${log.level}단계 · ${new Date(log.createdAt).toLocaleString('ko-KR')} · ${log.status === 'wrong' ? '오답' : '오류'} · ${log.result?.passed ?? 0}/${log.result?.total ?? 0} 통과`));
         const actions = node('div', 'history-actions'), restore = node('button', 'button ghost', 'SQL 복원'), exp = node('button', 'button ghost', '내보내기'); restore.type = exp.type = 'button';
-        restore.addEventListener('click', async () => { if (!await selectProblem(log.problemId) || state.current?.id !== log.problemId) return; el.editor.value = log.sql ?? ''; syncLines(); if (await saveDraft()) el.historyDialog.close(); });
+        restore.addEventListener('click', async () => { if (!await selectProblem(log.problemId) || state.current?.id !== log.problemId) return; el.editor.value = log.sql ?? ''; syncLines(); if (await saveDraft()) el.historyDialog.close(); window.learningUI?.refresh(); });
         exp.addEventListener('click', async () => { try { const result = await api.exportLog(log.id); if (!result.canceled) toast(`내보냄: ${result.path}`); } catch (e) { toast(e.message || '내보내기에 실패했습니다.', true); } }); actions.append(restore, exp);
         const details = node('details', 'history-details'), summary = node('summary', '', '저장된 SQL과 채점 상세 보기'), code = node('pre', 'history-sql', log.sql || '-- 저장된 SQL이 없습니다.'); details.append(summary, code);
         if (log.result?.error) details.append(node('p', 'history-error', log.result.error));
@@ -273,7 +286,7 @@
   });
   el.list.addEventListener('click', e => { const item = e.target.closest('[data-id]'); if (item) selectProblem(item.dataset.id, state.reviewOnly); });
   $('review-filter').addEventListener('click', () => { state.reviewOnly = !state.reviewOnly; $('review-filter').setAttribute('aria-pressed', String(state.reviewOnly)); renderList(); });
-  $('end-review').addEventListener('click', () => selectProblem(state.current.id));
+  $('end-review').addEventListener('click', async () => { await selectProblem(state.current.id); window.learningUI?.refresh(); });
   $('level-filters').addEventListener('click', e => { const b = e.target.closest('[data-level]'); if (!b) return; state.level = b.dataset.level; document.querySelectorAll('.level-chip').forEach(n => { n.classList.toggle('active', n === b); n.setAttribute('aria-pressed', String(n === b)); }); el.list.scrollTop = 0; renderList(); });
   el.search.addEventListener('input', () => { state.query = el.search.value; renderList(); });
   el.editor.addEventListener('input', () => { syncLines(); el.save.textContent = '저장 대기 중'; clearTimeout(state.timer); state.timer = setTimeout(() => saveDraft(), 500); });
@@ -334,9 +347,9 @@
       replaceSQL(previous); await saveDraft();
     } });
   });
-  el.run.addEventListener('click', () => execute('run')); el.submit.addEventListener('click', () => execute('submit')); el.resultTab.addEventListener('click', () => switchTab('result')); el.gradeTab.addEventListener('click', () => switchTab('grade')); $('open-history').addEventListener('click', showHistory);
+  el.run.addEventListener('click', () => execute('run')); el.submit.addEventListener('click', () => execute('submit')); el.resultTab.addEventListener('click', () => switchTab('result')); el.gradeTab.addEventListener('click', () => switchTab('grade')); $('solution-tab').addEventListener('click', () => switchTab('solution')); $('open-history').addEventListener('click', showHistory);
   document.querySelectorAll('[data-close-dialog]').forEach(b => b.addEventListener('click', () => b.closest('dialog').close()));
-  el.solution.addEventListener('click', async () => { try { const s = await api.solution(state.current.id); $('solution-title').textContent = state.current.title; $('solution-explanation').textContent = s.explanation || '해설이 없습니다.'; highlightSQL($('solution-sql'), formatSQL(s.sql || '')); $('solution-sql').scrollTop = 0; el.solutionDialog.showModal(); } catch (e) { toast(e.message || '해설을 불러오지 못했습니다.', true); } });
+  el.solution.addEventListener('click', showSolution);
   $('import-pack').addEventListener('click', async () => { if (!api) return toast('앱 연결이 필요합니다.', true); if (state.busy) return; state.busy = true; updateActions(); try { if (!await saveDraft()) return; const r = await api.importPack(); if (!r.canceled) { toast(`${r.count || 0}개 문제를 가져왔습니다.`); await bootstrap(); } else if (r.error) toast(r.error, true); } catch (e) { toast(e.message || '문제팩을 가져오지 못했습니다.', true); } finally { state.busy = false; updateActions(); } });
   el.retry.addEventListener('click', async () => { if (!api) return setEngine({ ready: false, message: '앱 연결이 필요합니다' }); if (state.busy) return; state.busy = true; updateActions(); try { setEngine(await api.retryEngine()); } catch (e) { setEngine({ ready: false, message: e.message || '재연결 실패' }); } finally { state.busy = false; updateActions(); } });
   enableResize($('sidebar-resizer'), 'x', $('sidebar'), '--sidebar', 218, () => 390); enableResize($('main-resizer'), 'x', $('brief-panel'), '--brief', 280, () => window.innerWidth * .62); enableResize($('horizontal-resizer'), 'y', document.querySelector('.editor-wrap'), '--editor', 170, () => window.innerHeight - 270);

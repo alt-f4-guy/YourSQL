@@ -67,6 +67,30 @@ async function checkCarryoverAndComparison(directory){
     await page.locator('#query-search').fill('성수');
     await page.getByRole('button',{name:'성수에서 의류 점포 수가 가장 많이 늘어난 상권'}).click();
     assert.match(await page.locator('#problem-description').textContent(),/증가율 분모/);
+    // 자유 연습은 정답 뒤 목록 조건에 맞는 다음 안 푼 문제로 이어지고 해설 탭은 닫힌다.
+    await page.locator('#query-back').click();
+    await page.locator('#query-search').fill('');
+    await page.locator('[data-query-level="2"]').click();
+    const rows=page.locator('#catalog-rows button');
+    const freeId=await rows.first().getAttribute('data-problem-id'),followingTitle=await rows.nth(1).textContent();
+    await rows.first().click();
+    assert.equal(await page.locator('.learning-nav [aria-current]').getAttribute('data-mode'),'query');
+    assert.equal(await page.locator('#next-daily-query').isVisible(),false);
+    await page.locator('#solution').click();
+    await page.locator('#solution-panel').waitFor({state:'visible'});
+    await page.locator('#editor').fill((await page.evaluate(id=>window.practice.solution(id),freeId)).sql);
+    await page.locator('#submit').click();
+    await page.locator('#next-daily-query').click();
+    await page.waitForFunction(title=>document.getElementById('problem-title').textContent===title,followingTitle);
+    assert.equal(await page.locator('#solution-tab').isVisible(),false);
+    // 조건에 맞는 문제를 모두 풀었으면 목록으로 돌아간다.
+    await page.locator('#query-back').click();
+    await page.locator('#query-search').fill(await rows.first().textContent());
+    assert.equal(await rows.count(),1);
+    await rows.first().click();
+    assert.match(await page.locator('#next-daily-query').textContent(),/문제 목록으로/);
+    await page.locator('#next-daily-query').click();
+    await page.locator('#catalog-screen').waitFor({state:'visible'});
   }finally{await app.close();}
 }
 async function main(){
@@ -186,10 +210,10 @@ async function main(){
     await page.locator('#editor').fill('SELECT 321 AS saved_draft');
     // 해설의 정답은 여러 줄과 문법색으로 읽을 수 있어야 한다.
     await page.locator('#solution').click();
-    await page.locator('#solution-dialog').waitFor({state:'visible'});
+    await page.locator('#solution-panel').waitFor({state:'visible'});
+    assert.equal(await page.locator('#editor').isVisible(),true);
     assert.match(await page.locator('#solution-sql').textContent(),/^SELECT[\s\S]+\nFROM /);
     assert.ok(await page.locator('#solution-sql .sql-keyword').count()>1);
-    await page.keyboard.press('Escape');
     // 리셋은 알림의 실행 취소로 되돌릴 수 있어야 한다.
     await page.locator('#reset-sql').click();
     assert.notEqual(await page.locator('#editor').inputValue(),'SELECT 321 AS saved_draft');
@@ -209,6 +233,11 @@ async function main(){
     assert.equal(await page.locator('#today-screen').isVisible(),true);
     await page.locator('#start-daily').click();
     await page.locator('#begin-blanks').click();
+    // 오늘의 학습에서 시작한 빈칸은 오늘의 학습으로 표시하고 같은 곳으로 돌아간다.
+    assert.equal(await page.locator('.learning-nav [aria-current]').getAttribute('data-mode'),'today');
+    await page.locator('#leave-lesson').click();
+    assert.equal(await page.locator('#today-screen').isVisible(),true);
+    await page.locator('#start-daily').click();await page.locator('#begin-blanks').click();
     await page.locator('#blank-input').fill('WRONG');await page.locator('#blank-check').click();
     await page.locator('#blank-feedback').waitFor({state:'visible'});
     assert.match(await page.locator('#blank-feedback').textContent(),/복습에 등록.*첫 복습:/);
@@ -243,6 +272,7 @@ async function main(){
     }
     assert.equal(await page.locator('#workspace').isVisible(),true);
     assert.equal(await page.locator('.problem-item').count(),300);
+    assert.equal(await page.locator('.learning-nav [aria-current]').getAttribute('data-mode'),'today');
     await page.locator('#editor').fill("SELECT customer_id,name FROM customers WHERE city='서울' ORDER BY customer_id");
     await page.locator('#submit').click();
     await page.waitForFunction(()=>document.getElementById('grade-panel').textContent.includes('정답입니다'),null,{timeout:60000});
@@ -330,6 +360,7 @@ async function main(){
     assert.equal(await page.locator('#editor').inputValue(),'SELECT 123 AS review_draft');
     for(const [index,query] of reviewQueries.entries()){
       assert.equal(await page.locator('#editor-problem-label').textContent(),query.title);
+      assert.equal(await page.locator('.learning-nav [aria-current]').getAttribute('data-mode'),'review');
       if(index===0){
         await page.locator('#editor').fill('SELECT FROM');await page.locator('#submit').click();
         await page.waitForFunction(()=>!document.getElementById('submit').disabled);

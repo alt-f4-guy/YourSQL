@@ -5,6 +5,7 @@
   const drafts=new Map();
   let lastDailyState,reminderPending;
   let selectedDate;
+  let queryOrigin='catalog';
   let queryLevel='all',querySearch='',catalogScroll=0;
   const node=(tag,text,className)=>{const el=document.createElement(tag);if(text!==undefined)el.textContent=text;if(className)el.className=className;return el;};
   const error=e=>{$('learning-error').textContent=e.message||String(e);$('learning-error').hidden=false;};
@@ -173,8 +174,28 @@
   });
   $('calendar-today').addEventListener('click',()=>selectCalendarDay(data.today.date));
   // 기존 문제·단계·풀이 상태를 재사용하고 목록 화면에서만 탐색한다.
+  // 같은 풀이 화면도 들어온 경로에 따라 메뉴 위치와 다음 문제를 정한다.
+  function queryKind(){
+    if(!$('review-banner').hidden)return 'review';
+    return queryOrigin==='daily'&&data.today.queries.includes(workspace?.current())?'daily':'catalog';
+  }
+  function renderNav(){
+    const target=mode==='lesson'?{daily:'today',review:'review'}[sessionKind]||'concept':mode==='query'?{daily:'today',review:'review'}[queryKind()]||'query':mode==='catalog'?'query':mode;
+    document.querySelectorAll('.learning-nav [data-mode]').forEach(b=>{if(b.dataset.mode===target)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
+  }
+  const catalogProblems=()=>{
+    const search=querySearch.trim().toLocaleLowerCase('ko');
+    return (workspace?.problems||[]).filter(p=>(queryLevel==='all'||String(p.level)===queryLevel)&&(!search||`${p.title} ${p.topic}`.toLocaleLowerCase('ko').includes(search)));
+  };
+  // 목록에서 고른 단계·검색 조건을 유지하며 현재 문제 뒤의 안 푼 문제부터 찾는다.
+  function nextCatalogProblem(){
+    const problems=catalogProblems(),current=workspace.current(),index=problems.findIndex(p=>p.id===current);
+    return [...problems.slice(index+1),...problems.slice(0,index+1)].find(p=>p.id!==current&&!workspace.progress()[p.id]?.solved);
+  }
   function renderQueryMission(){
     const current=workspace?.current(),t=data.today;
+    renderNav();
+    $('query-back').textContent=queryKind()==='review'?'← 복습 목록':'← 문제 목록';
     const reviewing=current&&!$('review-banner').hidden;
     if(reviewing){
       const pending=reviews().some(item=>item.id===current),next=reviews().find(item=>item.kind==='query'&&item.id!==current);
@@ -185,18 +206,22 @@
     }
     const index=t.queries.indexOf(current);
     $('query-mission').textContent=index>=0?`오늘의 쿼리 ${index+1} / ${t.queries.length} · ${title(current)} · ${t.queriesDone.includes(current)?'완료':'정답 제출 시 하루 목표에 반영'}`:current?`${problem(current)?.level}단계 · ${title(current)}`:'문제를 선택하세요';
+    if(current&&queryKind()==='catalog'){
+      $('next-query-label').textContent=nextCatalogProblem()?'다음 문제 →':'문제 목록으로 →';
+      $('next-daily-query').hidden=!workspace.progress()[current]?.solved;
+      return;
+    }
     $('next-query-label').textContent='다음 쿼리 풀기 →';
     $('next-daily-query').hidden=index<0||!t.queriesDone.includes(current)||t.queryDone;
   }
   function renderCatalog(){
-    const problems=workspace?.problems||[],levels=workspace?.levels||[];
+    const levels=workspace?.levels||[];
     $('query-levels').replaceChildren();
     for(const [id,label] of [['all','전체 문제'],...levels.map((level,i)=>[String(i+1),`${i+1}단계 · ${level.name}`])]){
       const button=node('button',label,'query-level');button.type='button';button.dataset.queryLevel=id;button.setAttribute('aria-pressed',String(queryLevel===id));
       button.addEventListener('click',()=>{queryLevel=id;catalogScroll=0;renderCatalog();});$('query-levels').append(button);
     }
-    const search=querySearch.trim().toLocaleLowerCase('ko');
-    const filtered=problems.filter(p=>(queryLevel==='all'||String(p.level)===queryLevel)&&(!search||`${p.title} ${p.topic}`.toLocaleLowerCase('ko').includes(search)));
+    const filtered=catalogProblems();
     $('catalog-count').textContent=`${filtered.length}개 문제`;$('catalog-rows').replaceChildren();
     for(const p of filtered){
       const row=node('tr'),progress=workspace.progress()[p.id]||{},name=node('td'),button=node('button',p.title,'catalog-title');
@@ -223,13 +248,17 @@
     mode=next;document.body.dataset.mode=next;
     $('workspace').hidden=next!=='query';$('query-learning-bar').hidden=next!=='query';$('learning-screen').hidden=next==='query';
     for(const name of ['today','concept','review','lesson','catalog','activity'])$(`${name}-screen`).hidden=name!==next;
-    document.querySelectorAll('.learning-nav [data-mode]').forEach(b=>{if(b.dataset.mode===next||(next==='catalog'&&b.dataset.mode==='query')||(next==='lesson'&&b.dataset.mode===(sessionKind==='review'?'review':'concept')))b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
+    renderNav();
     if(next!=='query'){$('learning-screen').scrollTop=next==='catalog'?catalogScroll:0;$('learning-screen').focus();}
     return true;
   }
-  async function openQuery(id=data.today.queries.find(id=>!data.today.queriesDone.includes(id))||data.today.queries[0],review=false){
+  // 문제를 지정하지 않으면 오늘 배정된 쿼리를 연다.
+  async function openQuery(id,review=false){
     if(!workspace)return;
+    const origin=id===undefined?'daily':'catalog';
+    id??=data.today.queries.find(id=>!data.today.queriesDone.includes(id))||data.today.queries[0];
     if(!await show('query'))return;
+    queryOrigin=origin;
     await workspace.selectProblem(id,review);
     renderQueryMission();
   }
@@ -249,6 +278,7 @@
     card=allCards().find(c=>c.id===session[sessionIndex]);
     const unit=data.units[card.unit];
     $('session-position').textContent=`${sessionKind==='review'?'복습':sessionKind==='daily'?'오늘의 빈칸':'단원 연습'} · ${sessionIndex+1} / ${session.length}`;
+    $('leave-lesson').textContent={daily:'← 오늘의 학습',review:'← 복습 목록'}[sessionKind]||'← 개념 목록';
     $('session-progress').max=session.length;$('session-progress').value=sessionIndex;
     $('lesson-unit').textContent=unit.title;$('lesson-title').textContent=card.title;$('lesson-prompt').textContent=card.prompt;
     workspace?.renderTables(card.tables,$('lesson-schema'),$('lesson-samples'));
@@ -289,7 +319,7 @@
     try{const result=await api.blankReveal(card.id);showBlankFeedback('revealed',`정답: ${result.answer}`,`${result.explanation} 직접 입력해 마무리하세요.`);$('blank-input').focus({preventScroll:true});revealFeedback();}finally{working=false;}
   }));
   $('next-blank').addEventListener('click',safely(next));
-  $('leave-lesson').addEventListener('click',safely(()=>show(sessionKind==='review'?'review':'concept')));
+  $('leave-lesson').addEventListener('click',safely(()=>show({daily:'today',review:'review'}[sessionKind]||'concept')));
   $('start-daily').addEventListener('click',safely(daily));
   $('start-extra').addEventListener('click',safely(async()=>{
     if(working||!workspace||workspace.busy())return;
@@ -306,7 +336,7 @@
   }));
   document.querySelectorAll('dialog').forEach(dialog=>dialog.addEventListener('close',safely(showReviewReminder)));
   $('query-search').addEventListener('input',()=>{querySearch=$('query-search').value;catalogScroll=0;renderCatalog();});
-  $('query-back').addEventListener('click',safely(async()=>{await refresh();await show('catalog');}));
+  $('query-back').addEventListener('click',safely(async()=>{const target=queryKind()==='review'?'review':'catalog';await refresh();await show(target);}));
   // 버튼과 단축키는 같은 저장·이동 경로를 사용하고 중복 입력을 막는다.
   let movingQuery=false;
   async function nextQuery(){
@@ -317,6 +347,9 @@
         const current=workspace.current();await refresh();
         const next=reviews().find(item=>item.kind==='query'&&item.id!==current);
         if(next)await openQuery(next.id,true);else await show('review');
+      }else if(queryKind()==='catalog'){
+        const next=nextCatalogProblem();
+        if(next)await openQuery(next.id);else await show('catalog');
       }else await openQuery();
     }finally{movingQuery=false;}
   }
