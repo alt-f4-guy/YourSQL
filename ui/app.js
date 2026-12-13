@@ -363,7 +363,7 @@
     $('storage-copy').textContent=onlyPacks?'이 문제팩만 제외했고 파일은 그대로 두었어요. 나머지 학습은 계속할 수 있어요. 올바른 문제팩을 다시 가져와 주세요.':state.storageBlocked?'기존 기록을 보호하기 위해 학습과 자동 저장을 멈췄어요. 기록 폴더의 원본과 백업을 확인한 뒤 다시 시도해 주세요.':info.status==='recovered'?'원본 파일은 보존했어요. 백업 복원 시 일부 최신 기록이 없을 수 있어요.':'읽지 못한 오답 파일은 그대로 보존했어요. 나머지 학습 기록은 계속 사용할 수 있어요.';
     $('storage-issues').replaceChildren(...info.issues.map(issue=>node('li','',issue.kind==='pack'?`${issue.file} · ${issue.message}`:`${issue.file} · ${issue.recoveredAt?`복원 시각 ${new Date(issue.recoveredAt).toLocaleString('ko-KR')} · 백업 시각 ${new Date(issue.backupAt).toLocaleString('ko-KR')}`:({EINVALID:'파일 내용이 손상되었거나 형식이 맞지 않아요.',EACCES:'파일을 읽거나 쓸 권한이 없어요.',EPERM:'파일이 잠겨 있거나 권한이 없어요.',ENOSPC:'저장 공간이 부족해요.'}[issue.code]||issue.message)} · ${issue.backup?'백업 있음':'백업 없음'}`)));
     document.body.classList.toggle('storage-blocked',state.storageBlocked);
-    for(const selector of ['.learning-nav','#learning-screen','.workspace','.top-actions']){const element=document.querySelector(selector);if(element)element.inert=state.storageBlocked;}
+    for(const selector of ['.nav-row','#learning-screen','.workspace','.top-actions']){const element=document.querySelector(selector);if(element)element.inert=state.storageBlocked;}
     if(state.storageBlocked){clearTimeout(state.timer);$('start-daily').disabled=true;el.editor.disabled=true;el.save.textContent='기록 보호 중';}
   }
   $('open-storage-folder').addEventListener('click',async()=>{try{await api.openStorageFolder();}catch(e){toast(e.message,true);}});

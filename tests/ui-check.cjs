@@ -82,6 +82,29 @@ async function checkCarryoverAndComparison(directory){
     await page.locator('#submit').click();
     await page.locator('#next-daily-query').click();
     await page.waitForFunction(title=>document.getElementById('problem-title').textContent===title,followingTitle);
+    // 풀이 상태로 목록을 거르고, 오답만 보는 중에는 푼 뒤 다음 오답으로 이동한다.
+    const status=name=>page.locator(`[data-query-status="${name}"]`),wrongIds=[];
+    for(let i=0;i<2;i++){
+      await page.locator('#query-back').click();
+      await rows.nth(i+1).click();
+      wrongIds.push(await page.evaluate(()=>window.practice.learning().then(()=>document.querySelector('.problem-item.selected').dataset.id)));
+      await page.locator('#editor').fill('SELECT 1');await page.locator('#submit').click();
+      await page.waitForFunction(()=>document.getElementById('grade-panel').textContent.includes('오답입니다'));
+      await page.waitForFunction(()=>!document.getElementById('submit').disabled);
+    }
+    await page.locator('#query-back').click();
+    for(const [name,count] of [['wrong',2],['done',1],['new',57],['all',60]]){
+      await status(name).click();
+      assert.equal(await rows.count(),count,name);
+      assert.equal(await status(name).locator('span').textContent(),String(count));
+    }
+    await status('wrong').click();await rows.first().click();
+    await page.locator('#editor').fill((await page.evaluate(id=>window.practice.solution(id),wrongIds[0])).sql);
+    await page.locator('#submit').click();await page.locator('#next-daily-query').click();
+    await page.waitForFunction(id=>document.querySelector('.problem-item.selected').dataset.id===id,wrongIds[1]);
+    await page.locator('#query-back').click();
+    assert.equal(await rows.count(),1);
+    await status('all').click();await rows.nth(2).click();
     assert.equal(await page.locator('#solution-tab').isVisible(),false);
     // 조건에 맞는 문제를 모두 풀었으면 목록으로 돌아간다.
     await page.locator('#query-back').click();
@@ -207,6 +230,13 @@ async function main(){
     await page.locator('#catalog-rows button').first().click();
     assert.equal(await page.locator('#workspace').isVisible(),true);
     assert.equal(await page.locator('#sidebar').isVisible(),false);
+    // 가장 작은 창에서도 열 설명을 숨기지 않고 글자는 12px 이상, 가로로 넘치지 않아야 한다.
+    await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setSize(1100,750));
+    await page.waitForFunction(()=>innerWidth<=1100);
+    assert.equal(await page.locator('#schema-list .schema-column span').first().isVisible(),true);
+    assert.deepEqual(await page.evaluate(()=>[...document.querySelectorAll('body *')].filter(el=>el.checkVisibility()&&[...el.childNodes].some(n=>n.nodeType===3&&n.data.trim())&&parseFloat(getComputedStyle(el).fontSize)<12).map(el=>el.id||el.className)),[]);
+    for(const selector of ['.topbar','.nav-row','.editor-toolbar'])assert.ok(await page.locator(selector).evaluate(el=>el.scrollWidth<=el.clientWidth+1),selector);
+    await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setSize(1440,940));
     await page.locator('#editor').fill('SELECT 321 AS saved_draft');
     // 해설의 정답은 여러 줄과 문법색으로 읽을 수 있어야 한다.
     await page.locator('#solution').click();

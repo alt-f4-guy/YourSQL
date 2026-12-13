@@ -6,6 +6,7 @@
   let lastDailyState,reminderPending;
   let selectedDate;
   let queryOrigin='catalog';
+  let queryStatus='all';
   let queryLevel='all',querySearch='',catalogScroll=0;
   const node=(tag,text,className)=>{const el=document.createElement(tag);if(text!==undefined)el.textContent=text;if(className)el.className=className;return el;};
   const error=e=>{$('learning-error').textContent=e.message||String(e);$('learning-error').hidden=false;};
@@ -183,14 +184,17 @@
     const target=mode==='lesson'?{daily:'today',review:'review'}[sessionKind]||'concept':mode==='query'?{daily:'today',review:'review'}[queryKind()]||'query':mode==='catalog'?'query':mode;
     document.querySelectorAll('.learning-nav [data-mode]').forEach(b=>{if(b.dataset.mode===target)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
   }
+  // 마지막 제출이 틀렸으면 전에 풀었던 문제도 다시 볼 오답으로 본다.
+  const problemStatus=id=>{const p=workspace.progress()[id]||{};return ['wrong','error'].includes(p.lastStatus)?'wrong':p.solved?'done':'new';};
   const catalogProblems=()=>{
     const search=querySearch.trim().toLocaleLowerCase('ko');
     return (workspace?.problems||[]).filter(p=>(queryLevel==='all'||String(p.level)===queryLevel)&&(!search||`${p.title} ${p.topic}`.toLocaleLowerCase('ko').includes(search)));
   };
   // 목록에서 고른 단계·검색 조건을 유지하며 현재 문제 뒤의 안 푼 문제부터 찾는다.
   function nextCatalogProblem(){
-    const problems=catalogProblems(),current=workspace.current(),index=problems.findIndex(p=>p.id===current);
-    return [...problems.slice(index+1),...problems.slice(0,index+1)].find(p=>p.id!==current&&!workspace.progress()[p.id]?.solved);
+    // 방금 푼 문제는 상태 조건에서 빠지므로 전체 순서를 기준으로 다음 위치를 찾는다.
+    const problems=workspace.problems,current=workspace.current(),index=problems.findIndex(p=>p.id===current),matches=new Set(catalogProblems().filter(p=>queryStatus==='all'||problemStatus(p.id)===queryStatus));
+    return [...problems.slice(index+1),...problems.slice(0,index)].find(p=>matches.has(p)&&problemStatus(p.id)!=='done');
   }
   function renderQueryMission(){
     const current=workspace?.current(),t=data.today;
@@ -208,7 +212,7 @@
     $('query-mission').textContent=index>=0?`오늘의 쿼리 ${index+1} / ${t.queries.length} · ${title(current)} · ${t.queriesDone.includes(current)?'완료':'정답 제출 시 하루 목표에 반영'}`:current?`${problem(current)?.level}단계 · ${title(current)}`:'문제를 선택하세요';
     if(current&&queryKind()==='catalog'){
       $('next-query-label').textContent=nextCatalogProblem()?'다음 문제 →':'문제 목록으로 →';
-      $('next-daily-query').hidden=!workspace.progress()[current]?.solved;
+      $('next-daily-query').hidden=problemStatus(current)!=='done';
       return;
     }
     $('next-query-label').textContent='다음 쿼리 풀기 →';
@@ -221,13 +225,17 @@
       const button=node('button',label,'query-level');button.type='button';button.dataset.queryLevel=id;button.setAttribute('aria-pressed',String(queryLevel===id));
       button.addEventListener('click',()=>{queryLevel=id;catalogScroll=0;renderCatalog();});$('query-levels').append(button);
     }
-    const filtered=catalogProblems();
+    const matched=catalogProblems(),filtered=matched.filter(p=>queryStatus==='all'||problemStatus(p.id)===queryStatus);
+    for(const button of $('query-status').children){
+      const status=button.dataset.queryStatus;button.setAttribute('aria-pressed',String(status===queryStatus));
+      button.lastElementChild.textContent=status==='all'?matched.length:matched.filter(p=>problemStatus(p.id)===status).length;
+    }
     $('catalog-count').textContent=`${filtered.length}개 문제`;$('catalog-rows').replaceChildren();
     for(const p of filtered){
-      const row=node('tr'),progress=workspace.progress()[p.id]||{},name=node('td'),button=node('button',p.title,'catalog-title');
+      const row=node('tr'),status=problemStatus(p.id),name=node('td'),button=node('button',p.title,'catalog-title');
       button.type='button';button.dataset.problemId=p.id;
       row.addEventListener('click',safely(()=>openQuery(p.id)));name.append(button);
-      row.append(node('td',progress.solved?'완료':progress.attempts?'도전 중':'미풀이',progress.solved?'catalog-solved':''),name,node('td',`${p.level}단계`,'catalog-level'),node('td',p.topic));$('catalog-rows').append(row);
+      row.append(node('td',{done:'완료',wrong:'오답',new:'미풀이'}[status],{done:'catalog-solved',wrong:'catalog-wrong'}[status]),name,node('td',`${p.level}단계`,'catalog-level'),node('td',p.topic));$('catalog-rows').append(row);
     }
     if(!filtered.length){const row=node('tr'),cell=node('td',workspace?'조건에 맞는 문제가 없습니다.':'문제를 불러오는 중입니다.','catalog-empty');cell.colSpan=4;row.append(cell);$('catalog-rows').append(row);}
     $('open-daily-query').disabled=!workspace;
@@ -335,6 +343,7 @@
     if(reviews().length)await startReview();else await show('review');
   }));
   document.querySelectorAll('dialog').forEach(dialog=>dialog.addEventListener('close',safely(showReviewReminder)));
+  for(const button of $('query-status').children)button.addEventListener('click',()=>{queryStatus=button.dataset.queryStatus;catalogScroll=0;renderCatalog();});
   $('query-search').addEventListener('input',()=>{querySearch=$('query-search').value;catalogScroll=0;renderCatalog();});
   $('query-back').addEventListener('click',safely(async()=>{const target=queryKind()==='review'?'review':'catalog';await refresh();await show(target);}));
   // 버튼과 단축키는 같은 저장·이동 경로를 사용하고 중복 입력을 막는다.
