@@ -30,6 +30,15 @@ async function main() {
     assert.equal(huge.rows[0][0],'9007199254740993');
     assert.equal(huge.rows[0][1],'1.20');
     await assert.rejects(engine.query('SELECT a.ID FROM T a CROSS JOIN T b CROSS JOIN T c CROSS JOIN T d CROSS JOIN T e CROSS JOIN T f CROSS JOIN T g CROSS JOIN T h CROSS JOIN T i CROSS JOIN T j'), /1000/);
+    // 테이블을 재사용해도 이전 행이 남지 않고, 실패하거나 구조가 바뀌면 다시 만든다.
+    const second={...fixture,datasets:[...fixture.datasets,{rows:{T:[[3]]}},{rows:{T:[]}},{rows:{T:[[4],['숫자 아님']]}}]};
+    const ids=async()=>(await engine.query('SELECT ID FROM T ORDER BY ID')).rows;
+    await engine.prepare(second,1);assert.deepEqual(await ids(),[[3]]);
+    await engine.prepare(second,2);assert.deepEqual(await ids(),[]);
+    await assert.rejects(engine.prepare(second,3));
+    await engine.prepare(second,0);assert.deepEqual(await ids(),[[1],[2]]);
+    await engine.prepare({tables:[{name:'T',columns:[{name:'NAME',type:'VARCHAR(10)'}]}],datasets:[{rows:{T:[['가']]}}]},0);
+    assert.deepEqual((await engine.query('SELECT NAME FROM T')).rows,[['가']]);
     console.log('읽기 권한·다중 문장·강제 시간 제한·숫자 정밀도·행 제한 확인');
     const directory = path.join(__dirname,'../content');
     const packs = fs.existsSync(directory) ? fs.readdirSync(directory).filter(f=>f.endsWith('.json') && f !== 'checks.json').map(f=>validatePack(JSON.parse(fs.readFileSync(path.join(directory,f),'utf8')))) : [];
@@ -93,6 +102,7 @@ async function main() {
     await checkAnalysisPack(service,engine);
     // 마지막 ORDER BY를 지운 쿼리는 두 행 이상을 반환하는 모든 문제에서 실패해야 한다.
     let orderChecks=0;
+    const orderStart=Date.now();
     for (const problem of all) {
       const sql=withoutFinalOrder(problem.solution);
       if (sql===null||!audit.some(a=>a.id===problem.id&&a.rows>1)) continue;
@@ -100,7 +110,7 @@ async function main() {
       assert.equal((await service.submit({id:problem.id,sql})).status,'wrong',`${problem.id}: ORDER BY 누락`);
       orderChecks++;
     }
-    console.log(`ORDER BY 누락 오답 확인: ${orderChecks}문제`);
+    console.log(`ORDER BY 누락 오답 확인: ${orderChecks}문제 · 제출 1회 평균 ${Math.round((Date.now()-orderStart)/orderChecks/2)}ms`);
     fs.mkdirSync(path.join(__dirname,'../artifacts'),{recursive:true});
     fs.writeFileSync(path.join(__dirname,'../artifacts/mysql-audit.json'),JSON.stringify({version:engine.version,problems:300,cases:count,independentChecks:checks.length,mutantsDetected:detected.size,audit},null,2));
     console.log(`전체 통과: 300문제, ${count}개 실행, 독립 예제 ${checks.length}개`);
