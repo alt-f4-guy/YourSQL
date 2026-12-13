@@ -11,7 +11,7 @@ problems: `{id,level,title,topic,description,tables:[테이블명],columns:[결�
 - `bootstrap()` → `{problems:[{id,level,title,topic,description,tables:[테이블정의+{rows:공개행}],columns,ordered,starter}], progress:{문제ID:{sql,solved,attempts,lastStatus}}, logs:[로그], engine:{ready:boolean,message:string}, dataPath:string}`
 - `saveDraft({id,sql})` → `{ok:true}`
 - `run({id,sql})` → `{status:'success'|'error',columns:[],rows:[],elapsedMs,error?:string}`
-- `submit({id,sql})` → `{status:'correct'|'wrong'|'error',passed,total,elapsedMs,cases:[{name,passed,message}],error?:string,logId?:string,progress:해당문제진행상태}`
+- `submit({id,sql})` → `{status:'correct'|'wrong'|'error',passed,total,elapsedMs,cases:[{name,passed,message}],error?:string,logId?:string,progress:해당문제진행상태,comparison?}`. `comparison`은 공개 예제 실행이 끝났을 때 반환하는 기대·제출 결과 미리보기와 열·행·정렬 비교다. 오답 파일에는 기존 요약 형식만 저장한다.
 - `history()` → 로그 배열. 로그: `{id,problemId,title,level,sql,status,createdAt,result:{passed,total,cases,error?,elapsedMs}}`
 - `exportLog(id)` → `{canceled:boolean,path?:string}` (네이티브 저장 대화상자)
 - `importPack()` → `{canceled:boolean,count?:number,error?:string}` (네이티브 열기 대화상자)
@@ -34,6 +34,8 @@ IPC 실패는 예외로 전달되므로 화면은 오류를 표시한다. 제출
 `saveDraft`와 `submit`에 선택 불리언 `review`를 전달하면 복습 초안 `reviewSql`을 저장하고 원래 `sql`은 보존한다. 선택 필드 `reviewDue`는 현재 복습 예정일(YYYY-MM-DD 또는 null)로, 같은 예정일의 초안만 복원한다. 문제별 진행 기록의 `studyDays`는 제출 시점의 현지 날짜 배열이다. `practice:study`는 현재·최장 연속일수, 전체 학습일, 오늘 제출 여부와 날짜 목록을 반환한다. 과거 기록을 추정하여 채우지 않는다.
 
 일일 학습의 한 사이클은 배정된 빈칸 6개와 쿼리 2개를 모두 완료해야 끝난다. `learning().settings.dailyCycles`는 현재 설정값이고 `dailyGoal`은 오늘 목표의 사이클·빈칸·쿼리·전체 문제 수다. 오늘 배정의 `goalCycles`는 해당 날짜에 적용된 목표를 보존한다. `completedCycleCount`, `currentCycleComplete`, `goalComplete`, `courseComplete`로 오늘 상태를 구분하며, 날짜별 `history`도 `goalCycles`, `completedCycleCount`, `goalComplete`를 저장한다. 구형 기록에서 목표 사이클을 확인할 수 없으면 사이클 상세를 임의로 만들지 않는다.
+
+날짜가 바뀌면 첫 미완료 단원의 기존 정답을 이어받는다. `today.done`과 `today.queriesDone`은 이어받은 진도를 포함하며, 해당 ID는 `today.carriedBlanks`와 `today.carriedQueries`에서 확인할 수 있다. 날짜별 `history`의 문항 수는 그날 푼 문항으로 계산하고, 해당 단원의 마지막 문항을 맞힌 날짜에 사이클 완료를 집계한다.
 
 하루 목표 전체의 미달성→달성 전환 시 복습 알림을 표시한다. 표시한 현지 날짜는 앱의 로컬 저장소 `review-reminder-date`에 보관하여 같은 날 목표 변경·추가 학습·재시작 시 중복 표시하지 않는다. 이미 달성된 상태로 앱을 시작하면 알림을 다시 띄우지 않는다. 자유 연습과 복습 완료 수는 목표 사이클 계산에 포함하지 않는다. 모든 단원의 새 문제를 마친 뒤에는 빈 배정과 `courseComplete:true`를 반환하며 문제를 자동 반복하지 않는다.
 

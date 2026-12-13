@@ -76,3 +76,10 @@ kbd{border:0;color:var(--muted)}
 .update-controls{display:flex;gap:8px;align-items:center}.update-controls input{flex:1;min-width:0;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:8px}
 .update-copy{color:var(--muted);font-size:12px;line-height:1.6}.update-actions{display:flex;justify-content:flex-end;gap:8px;padding:0 20px 20px}
 #update-status{line-height:1.6;overflow-wrap:anywhere}
+
+.grade-comparison{margin:16px 0}
+.grade-comparison h3{margin:0;font-size:13px}
+.grade-comparison p,.grade-comparison small{color:var(--muted);font-size:11px}
+.grade-tables{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin:10px 0}
+.grade-tables .table-scroll{margin-bottom:4px}
+.grade-comparison .data-table td{max-width:23ch;overflow-wrap:anywhere;white-space:pre-wrap}

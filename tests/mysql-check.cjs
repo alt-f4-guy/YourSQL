@@ -1,12 +1,15 @@
 // 실제 MySQL에서 권한·시간 제한·문제별 정답과 오답을 검증한다.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { Engine } = require('../lib/engine.cjs');
 const { validatePack, compareResults } = require('../lib/core.cjs');
+const {PracticeService}=require('../lib/service.cjs');
 
 async function main() {
-  const engine = new Engine(path.join(__dirname,'../.test-runtime'));
+  const runtime=fs.mkdtempSync(path.join(os.tmpdir(),'yoursql-mysql-'));
+  const engine = new Engine(path.join(runtime,'engine'));
   try {
     await engine.start();
     console.log('MySQL 시작:',engine.version);
@@ -47,13 +50,22 @@ async function main() {
           assert.deepEqual(result.columns,problem.columns,`${problem.id}: 열 이름`);
           const check = checks.find(check=>check.id===problem.id);
           if (index === 0 && check) assert.equal(compareResults({...result,rows:check.rows},result,problem.ordered).passed,true,`${problem.id}: 독립 계산 예제`);
+          if (problem.id==='level2_50'&&pack.datasets[index].name==='hidden_sparse') {
+            assert.deepEqual(result.rows,[[41,'2']],'80점과 95점인 회원만 합격');
+          }
           assert.equal(compareResults(result,result,problem.ordered).passed,true);
           const wrong = {columns:result.columns,rows:result.rows.length ? result.rows.slice(1) : [['명백한 오답']]};
           assert.equal(compareResults(result,wrong,problem.ordered).passed,false);
           audit.push({id:problem.id,dataset:index,rows:result.rows.length});
           for (const mutant of mutants.filter(m=>m.id===problem.id)) {
             const actual = await engine.query(mutant.sql);
-            if (!compareResults(result,actual,problem.ordered).passed) detected.add(mutant.id);
+            const differs=!compareResults(result,actual,problem.ordered).passed;
+            const dataset=pack.datasets[index].name;
+            if (mutant.hiddenOnly) {
+              if (index===0) assert.equal(differs,false,`${mutant.id}: 공개 예제 통과`);
+              if (dataset!==mutant.hiddenOnly) continue;
+            }
+            if (differs) detected.add(mutant);
           }
           count++;
         }
@@ -62,10 +74,55 @@ async function main() {
     }
     const empty = all.filter(p=>!audit.some(a=>a.id===p.id && a.rows>0));
     assert.deepEqual(empty.map(p=>p.id),[],'최소 한 데이터 세트에는 기대 행이 있어야 합니다');
-    assert.equal(detected.size,mutants.length,`검출되지 않은 오답: ${mutants.filter(m=>!detected.has(m.id)).map(m=>m.id).join(', ')}`);
+    assert.equal(detected.size,mutants.length,`검출되지 않은 오답: ${mutants.filter(m=>!detected.has(m)).map(m=>`${m.id} (${m.reason})`).join(', ')}`);
+    const service=new PracticeService(directory,path.join(runtime,'practice'),engine);
+    const id='level2_50', {problem}=service.entry(id), mutant=mutants.find(m=>m.id===id&&m.hiddenOnly);
+    assert.equal((await service.submit({id,sql:problem.solution})).status,'correct');
+    const wrong=await service.submit({id,sql:mutant.sql});
+    assert.equal(wrong.status,'wrong');
+    assert.equal(wrong.cases[0].passed,true);
+    assert.equal(wrong.comparison.kind,'equal');
+    assert.deepEqual(wrong.cases.slice(1).map(c=>c.passed),[true,false,true]);
+    assert.equal(service.store.logs()[0].result.comparison,undefined);
+    await checkAnalysisPack(service,engine);
     fs.mkdirSync(path.join(__dirname,'../artifacts'),{recursive:true});
     fs.writeFileSync(path.join(__dirname,'../artifacts/mysql-audit.json'),JSON.stringify({version:engine.version,problems:300,cases:count,independentChecks:checks.length,mutantsDetected:detected.size,audit},null,2));
     console.log(`전체 통과: 300문제, ${count}개 실행, 독립 예제 ${checks.length}개`);
-  } finally { await engine.stop(); }
+  } finally { await engine.stop();fs.rmSync(runtime,{recursive:true,force:true}); }
+}
+
+async function checkAnalysisPack(service,engine){
+  const imported=await service.importPack(path.join(__dirname,'../examples/seongsu-clothing-analysis.json'));
+  assert.deepEqual(imported,{canceled:false,count:1});
+  const id='seongsu_clothing_q2_growth', {pack,problem}=service.entry(id);
+  const expected=[[[101,'성수중심',25,35,10,'40.00']],
+    [[201,'성수중심',10,19,9,'90.00'],[202,'성수중심',0,9,9,null]],[]];
+  for(const [index,rows] of expected.entries()){
+    await engine.prepare(pack,index);
+    const actual=await engine.query(problem.solution);
+    assert.equal(compareResults({...actual,rows},actual,true).passed,true,pack.datasets[index].name);
+  }
+  assert.equal((await service.submit({id,sql:problem.solution})).status,'correct');
+  const currentWithoutBaseline=`WHERE old.report_year = 2024 AND new.report_year = 2025
+  UNION ALL
+  SELECT new.district_id, 0, new.shops, new.shops
+  FROM totals new
+  WHERE new.report_year = 2025 AND NOT EXISTS (
+    SELECT 1 FROM totals old WHERE old.report_year = 2024 AND old.district_id = new.district_id
+  )`;
+  const mutants=[
+    [problem.solution+' LIMIT 1',1],
+    [problem.solution.replace("AND industry_code IN ('A01', 'A02')",''),0],
+    [problem.solution.replace('AND report_quarter = 2',''),0],
+    [problem.solution.replace('NULLIF(c.stores_2024, 0)','GREATEST(c.stores_2024, 1)'),1],
+    [problem.solution.replace('WHERE old.report_year = 2024 AND new.report_year = 2025',currentWithoutBaseline),0]
+  ];
+  for(const [sql,index] of mutants){
+    assert.notEqual(sql,problem.solution);
+    const actual=await service.submit({id,sql});
+    assert.equal(actual.status,'wrong',actual.error);
+    assert.equal(actual.cases[index].passed,false,`검출 데이터: ${pack.datasets[index].name}`);
+  }
+  console.log('성수 상권 시범 과제 가져오기·독립 검산·대표 오답 검사 통과');
 }
 main().catch(error=>{console.error(error);process.exitCode=1;});

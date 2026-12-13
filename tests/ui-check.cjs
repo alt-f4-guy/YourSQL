@@ -11,7 +11,64 @@ const packaged=rootCopy||process.argv.includes('--packaged');
 // 각 운영체제에서 동일한 화면·채점 검사를 실행한다.
 const executable=process.platform==='win32'?path.join(root,'dist','YourSQL-win32-x64','YourSQL.exe'):rootCopy?path.join(root,'YourSQL.app','Contents','MacOS','YourSQL'):path.join(root,'dist','YourSQL-darwin-arm64','YourSQL.app','Contents','MacOS','YourSQL');
 const hidden=process.platform==='darwin';
-const launch=()=>electron.launch({...(process.env.YOURSQL_TEST_EXECUTABLE||packaged?{executablePath:process.env.YOURSQL_TEST_EXECUTABLE||executable,args:[]}:{args:[root]}),env:{...process.env,SQL_PRACTICE_DATA_DIR:data,YOURSQL_TEST_HIDDEN:hidden?'1':'0'},timeout:60000});
+const launch=(directory=data)=>electron.launch({...(process.env.YOURSQL_TEST_EXECUTABLE||packaged?{executablePath:process.env.YOURSQL_TEST_EXECUTABLE||executable,args:[]}:{args:[root]}),env:{...process.env,SQL_PRACTICE_DATA_DIR:directory,YOURSQL_TEST_HIDDEN:hidden?'1':'0'},timeout:60000});
+
+async function checkCarryoverAndComparison(directory){
+  fs.mkdirSync(directory);
+  fs.writeFileSync(path.join(directory,'updates.json'),JSON.stringify({repository:''}));
+  const {Learning}=require('../lib/learning.cjs'),{PracticeStore}=require('../lib/core.cjs');
+  const unit=require('../content/lessons.cjs')[0];
+  const clock=new Date();clock.setHours(12,0,0,0);clock.setDate(clock.getDate()-1);
+  const learning=new Learning(directory,()=>clock);
+  for(const card of unit.cards)learning.answer({id:card.id,answer:card.answer});
+  // 두 SQL 중 두 번째를 먼저 푼 경우에도 남은 첫 번째의 초안을 연다.
+  learning.queryResult(unit.queries[1],{status:'correct'});
+  const draft="SELECT customer_id,name FROM customers WHERE city='서울' AND customer_id=1 ORDER BY customer_id";
+  new PracticeStore(directory).saveDraft(unit.queries[0],draft);
+  const app=await launch(directory);
+  try{
+    const page=await app.firstWindow();
+    await page.waitForFunction(()=>document.getElementById('engine-text').textContent.includes('로컬 전용'),null,{timeout:60000});
+    const start=page.getByRole('button',{name:'미완료 문제 이어 풀기'});
+    await start.waitFor();
+    assert.equal(await page.locator('#daily-progress').getAttribute('value'),'7');
+    assert.match(await page.locator('#daily-detail').textContent(),/오늘 총 0문제/);
+    await start.click();
+    assert.equal(await page.locator('#editor').inputValue(),draft);
+    const compare=page.locator('.grade-comparison');
+    const submit=async sql=>{
+      await page.locator('#editor').fill(sql);
+      await page.locator('#submit').click();
+      await page.waitForFunction(()=>!document.getElementById('submit').disabled);
+      await compare.waitFor();
+    };
+    await submit(draft);
+    assert.equal(await compare.locator('.grade-tables caption').count(),2);
+    assert.match(await compare.textContent(),/누락 [1-9]행/);
+    await submit("SELECT c.customer_id,c.name FROM customers c JOIN (SELECT 1 UNION ALL SELECT 2) d WHERE c.city='서울' ORDER BY c.customer_id");
+    assert.match(await compare.textContent(),/중복 추가12/);
+    await submit("SELECT customer_id,name FROM customers WHERE city='서울' ORDER BY customer_id DESC");
+    assert.match(await compare.textContent(),/1번째 행부터 순서가 다릅니다/);
+    await submit("SELECT customer_id AS id,name FROM customers WHERE city='서울' ORDER BY customer_id");
+    assert.match(await compare.textContent(),/열 이름 또는 순서가 다릅니다/);
+    await submit("SELECT customer_id,name FROM customers WHERE city='서울' ORDER BY customer_id");
+    assert.match(await page.locator('#grade-panel').textContent(),/정답입니다/);
+    await page.locator('#review-reminder-dialog').waitFor({state:'visible'});
+    await page.locator('#review-reminder-dialog [data-close-dialog]').first().click();
+    await page.locator('#query-return').click();
+    assert.match(await page.locator('#daily-detail').textContent(),/빈칸 6\/6 · 쿼리 2\/2 · 오늘 총 1문제/);
+    assert.match(await page.locator('#daily-goal-detail').textContent(),/1 \/ 1사이클 달성/);
+    await app.evaluate(({dialog},file)=>{
+      dialog.showOpenDialog=async()=>({canceled:false,filePaths:[file]});
+    },path.join(root,'examples','seongsu-clothing-analysis.json'));
+    await page.locator('.learning-nav [data-mode="query"]').click();
+    await page.locator('#import-pack').click();
+    await page.getByText('1개 문제를 가져왔습니다.').waitFor();
+    await page.locator('#query-search').fill('성수');
+    await page.getByRole('button',{name:'성수에서 의류 점포 수가 가장 많이 늘어난 상권'}).click();
+    assert.match(await page.locator('#problem-description').textContent(),/증가율 분모/);
+  }finally{await app.close();}
+}
 async function main(){
   let app;
   const errors=[];
@@ -38,22 +95,43 @@ async function main(){
     assert.equal(await page.locator('.mode-cards, #home-units').count(),0);
     await page.locator('.learning-nav [data-mode="activity"]').click();
     assert.equal(await page.locator('#activity-screen').isVisible(),true);
-    assert.ok(await page.locator('#calendar-days button').count()>=365);
-    await page.locator(`[data-date="${today}"]`).focus();
-    await page.keyboard.press('ArrowUp');
-    assert.notEqual(await page.locator('#calendar-days [aria-pressed="true"]').getAttribute('data-date'),today);
+    const [year,month,day]=today.split('-').map(Number);
+    const days=page.locator('#calendar-days button');
+    const selectedDay=page.locator('#calendar-days [aria-pressed="true"]');
+    const heading=page.locator('#calendar-month');
+    const currentDay=page.locator(`[data-date="${today}"]`);
+    assert.equal(await heading.textContent(),`${year}년 ${month}월`);
+    assert.equal(await days.count(),new Date(year,month,0).getDate());
+    assert.equal(await page.locator('#calendar-days > span').count(),new Date(year,month-1,1).getDay());
+    assert.equal(await currentDay.textContent(),String(day));
+    assert.equal(await selectedDay.getAttribute('data-date'),today);
+    assert.equal(await page.locator('#calendar-next').isDisabled(),true);
+    if(tomorrow.slice(0,7)===today.slice(0,7)){
+      assert.equal(await page.locator(`[data-date="${tomorrow}"]`).isDisabled(),true);
+    }
+    await currentDay.focus();
+    await page.keyboard.press('ArrowRight');
+    assert.equal(await selectedDay.getAttribute('data-date'),today);
+    await page.keyboard.press('ArrowLeft');
+    const previousDay=new Date(year,month-1,day-1);
+    assert.equal(await selectedDay.textContent(),String(previousDay.getDate()));
     await page.locator('#calendar-today').click();
     await page.screenshot({path:path.join(root,'artifacts','learning-heatmap.png')});
     await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setSize(1100,750));
-    assert.ok(await page.locator('.heatmap-scroll').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    assert.ok(await page.locator('.calendar-layout').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
     await page.screenshot({path:path.join(root,'artifacts','learning-heatmap-compact.png')});
     await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setSize(1440,940));
     assert.equal(await page.locator(`[data-date="${today}"]`).getAttribute('data-status'),'none');
-    const initialMonth=await page.locator('#calendar-month').textContent();
     await page.locator('#calendar-prev').click();
-    assert.notEqual(await page.locator('#calendar-month').textContent(),initialMonth);
-    await page.locator('#calendar-today').click();
-    assert.equal(await page.locator('#calendar-month').textContent(),initialMonth);
+    const previousMonth=new Date(year,month-2,1);
+    assert.equal(await heading.textContent(),`${previousMonth.getFullYear()}년 ${previousMonth.getMonth()+1}월`);
+    await selectedDay.focus();
+    await page.keyboard.press('ArrowLeft');
+    assert.equal(await selectedDay.textContent(),String(new Date(year,month-2,0).getDate()));
+    await page.locator('#calendar-next').click();
+    await page.locator('#calendar-next').click();
+    assert.equal(await heading.textContent(),`${year}년 ${month}월`);
+    assert.equal(await selectedDay.getAttribute('data-date'),today);
     await page.locator('.learning-nav [data-mode="concept"]').click();
     assert.equal(await page.locator('#concept-units .unit-card').count(),40);
     assert.equal(await page.locator('#concept-units .curriculum-heading').count(),5);
@@ -182,6 +260,8 @@ async function main(){
     await page.locator('.learning-nav [data-mode="activity"]').click();
     await page.locator(`[data-date="${today}"]`).click();
     assert.match(await page.locator('#calendar-detail').textContent(),/8문제 완료/);
+    assert.match(await page.locator('#activity-summary').textContent(),/1일 학습 · 8문제 완료 · 목표 달성 1일/);
+    assert.equal(await page.locator(`[data-date="${today}"]`).getAttribute('data-intensity'),'3');
     await page.screenshot({path:path.join(root,'artifacts','0.0.2-calendar-complete.png')});
     await page.locator('.learning-nav [data-mode="review"]').click();
     assert.equal(await page.locator('#upcoming-list .review-item').count(),1);
@@ -341,6 +421,8 @@ async function main(){
     assert.equal(await app.evaluate(()=>global.mysqlOpened.length),2);
     await app.evaluate(()=>{global.mysqlEngine.prototype.start=global.originalStart;});
     assert.deepEqual(errors,[]);
+    await app.close();app=null;
+    await checkCarryoverAndComparison(path.join(data,'carryover'));
     console.log(`버전 ${require('../package.json').version} 화면·설정창·6+2 학습·복습·MySQL 채점·재시작 검사 통과`);
   }catch(error){
     // Windows 재시작 실패 시 검사 전용 서버 상태를 남겨 시간 초과의 원인을 확인한다.

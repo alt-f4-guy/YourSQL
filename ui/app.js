@@ -127,15 +127,74 @@
     const result = tab === 'result'; el.resultTab.classList.toggle('active', result); el.gradeTab.classList.toggle('active', !result); el.resultTab.setAttribute('aria-selected', String(result)); el.gradeTab.setAttribute('aria-selected', String(!result)); el.result.hidden = !result; el.grade.hidden = result;
   }
 
+  function resultTable(columns, rows, caption) {
+    const wrap=node('div','table-scroll'), table=node('table','data-table');
+    const head=node('thead'), headers=node('tr'), body=node('tbody');
+    if (caption) table.append(node('caption','',caption));
+    for (const column of columns) {
+      const header=node('th','',column);header.scope='col';headers.append(header);
+    }
+    head.append(headers);
+    for (const values of rows) {
+      const row=node('tr');
+      for (const value of values) row.append(node('td','',value===null?'NULL':value));
+      body.append(row);
+    }
+    table.append(head,body);wrap.append(table);
+    return wrap;
+  }
+
   function renderResult(data) {
     clear(el.result); const ok = data.status === 'success'; el.result.append(node('div', `result-banner${ok ? '' : ' error'}`, ok ? `${data.rows?.length || 0}개 행 · ${data.elapsedMs ?? 0}ms` : data.error || '쿼리 실행 중 오류가 발생했습니다.'));
-    if (ok) { const wrap = node('div', 'table-scroll'), table = node('table', 'data-table'), head = node('thead'), hr = node('tr'), body = node('tbody'); (data.columns || []).forEach(c => hr.append(node('th', '', c))); head.append(hr); (data.rows || []).forEach(r => { const tr = node('tr'); r.forEach(v => tr.append(node('td', '', v === null ? 'NULL' : v))); body.append(tr); }); table.append(head, body); wrap.append(table); el.result.append(wrap); }
+    if (ok) el.result.append(resultTable(data.columns||[],data.rows||[]));
     el.summary.textContent = ok ? `${data.rows?.length || 0}행` : '실행 오류'; switchTab('result');
+  }
+
+  function renderComparison(comparison) {
+    const section=node('section','grade-comparison');
+    section.append(node('h3','','공개 예제 결과 비교'));
+    if (comparison.kind==='columns') {
+      section.append(node('p','','열 이름 또는 순서가 다릅니다. 각 표의 머리글을 확인하세요.'));
+    } else if (comparison.kind==='order') {
+      section.append(node('p','',`행 값과 횟수는 같습니다. ${comparison.firstMismatch+1}번째 행부터 순서가 다릅니다.`));
+    } else if (comparison.kind==='rows') {
+      section.append(node('p','',`누락 ${comparison.missing}행 · 추가 ${comparison.extra}행`));
+    }
+    const tables=node('div','grade-tables');
+    for (const [label, result] of [['기대 결과',comparison.expected],['제출 결과',comparison.actual]]) {
+      const panel=node('div');
+      panel.append(resultTable(result.columns,result.rows,`${label} · ${result.rowCount}행`));
+      if (result.rowCount===0) panel.append(node('small','','결과 행 없음'));
+      else if (result.rows.length<result.rowCount) panel.append(node('small','',`${result.start+1}–${result.start+result.rows.length}행 표시`));
+      if (result.columns.length<result.columnCount) panel.append(node('small','',`전체 ${result.columnCount}열 중 처음 ${result.columns.length}열 표시`));
+      tables.append(panel);
+    }
+    section.append(tables);
+    if (comparison.kind==='rows') {
+      const rows=comparison.changes.map(({row,expected,actual})=>[
+        actual<expected?'누락':expected>0?'중복 추가':'추가',expected,actual,...row
+      ]);
+      section.append(resultTable(['차이','기대 횟수','제출 횟수',...comparison.expected.columns],rows,'행별 차이'));
+      if (comparison.changes.length<comparison.changedRows) section.append(node('small','',`차이가 있는 ${comparison.changedRows}개 행 값 중 처음 ${comparison.changes.length}개 표시`));
+    }
+    return section;
   }
 
   function renderGrade(data) {
     clear(el.grade); const correct = data.status === 'correct'; const message = correct ? `정답입니다 · ${data.passed}/${data.total} 통과` : data.status === 'wrong' ? `오답입니다 · ${data.passed}/${data.total} 통과` : data.error || '채점 중 오류가 발생했습니다.';
-    el.grade.append(node('div', `result-banner${correct ? '' : ` ${data.status}`}`, message)); const cases = node('div', 'cases'); (data.cases || []).forEach(c => { const row = node('div', `case${c.passed ? ' passed' : ''}`); row.append(node('i'), node('strong', '', c.name), node('small', '', c.message || (c.passed ? '통과' : '실패'))); cases.append(row); }); el.grade.append(cases); el.summary.textContent = data.total ? `${data.passed}/${data.total} 통과` : '채점 오류'; switchTab('grade');
+    el.grade.append(node('div', `result-banner${correct ? '' : ` ${data.status}`}`, message));
+    const cases=node('div','cases');
+    for (const c of data.cases||[]) {
+      const row=node('div',`case${c.passed?' passed':''}`);
+      row.append(node('i'),node('strong','',c.name),node('small','',c.message||(c.passed?'통과':'실패')));
+      cases.append(row);
+    }
+    if (data.comparison&&data.comparison.kind!=='equal') el.grade.append(renderComparison(data.comparison),cases);
+    else {
+      el.grade.append(cases);
+      if (data.comparison) el.grade.append(renderComparison(data.comparison));
+    }
+    el.summary.textContent = data.total ? `${data.passed}/${data.total} 통과` : '채점 오류'; switchTab('grade');
   }
 
   async function execute(kind) {

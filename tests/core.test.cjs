@@ -5,6 +5,40 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
+test('공개 결과 차이의 행 횟수와 순서는 실제 채점의 숫자 정규화를 따른다',()=>{
+  const {describeResultDifference}=require('../lib/core.cjs');
+  const expected={columns:['n','label'],numeric:[true,false],rows:[['9007199254740993',null],['1.20','A']]};
+  const compare=(rows,ordered=true,columns=expected.columns)=>describeResultDifference(expected,{columns,rows},ordered);
+  const change=compare([['1.2','A'],['1.200','A']]);
+  assert.deepEqual([change.kind,change.missing,change.extra],['rows',1,1]);
+  assert.deepEqual(change.changes,[{row:['9007199254740993',null],expected:1,actual:0},{row:['1.20','A'],expected:1,actual:2}]);
+  assert.equal(compare([...expected.rows].reverse()).firstMismatch,0);
+  assert.equal(compare([...expected.rows].reverse(),false).kind,'equal');
+  assert.equal(compare([],true,['alias']).kind,'columns');
+  const many=compare(Array.from({length:21},()=>['1.20','A']));
+  assert.deepEqual([many.extra,many.actual.rowCount,many.actual.rows.length],[20,21,20]);
+});
+
+test('숨은 실행 오류와 결과 값은 제출 응답 및 오답 기록에서 빠진다',async()=>{
+  const {PracticeService}=require('../lib/service.cjs');
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'sql-hidden-results-'));
+  try{
+    let index;
+    const service=new PracticeService(path.join(__dirname,'../content'),dir,{
+      async prepare(pack,i){index=i;},
+      async query(sql){
+        if(index&&sql==='SELECT draft')throw Object.assign(new Error('숨은 데이터 값 992852'),{answerError:true});
+        return {columns:['customer_id','name'],rows:[[1,index?'숨은 데이터 값 992852':'공개 데이터']]};
+      }
+    });
+    const result=await service.submit({id:'level1_01',sql:'SELECT draft'});
+    assert.equal(result.answerError,true);
+    assert.deepEqual(result.comparison.expected.rows,[[1,'공개 데이터']]);
+    assert.doesNotMatch(JSON.stringify(result),/992852/);
+    assert.doesNotMatch(JSON.stringify(service.store.logs()),/992852|공개 데이터/);
+  }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});
+
 // 답안 실행 단계의 오류만 학습 오답이며 서버·기준 쿼리 실패는 제외한다.
 test('채점은 답안 오류와 서버 준비 오류를 구분한다',async()=>{
   const {PracticeService}=require('../lib/service.cjs');

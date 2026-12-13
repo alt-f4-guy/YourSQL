@@ -104,7 +104,12 @@ add(academy,5,'같은 강좌 집합을 수강한 회원 쌍','집합 동등성',
 shop.datasets.push({name:'hidden_empty_relations',rows:{customers:[[1,'영원','서울','2024-01-01'],[2,'조용',null,'2024-01-31']],products:[[1,'무료컵','생활',0]],orders:[[1,1,'2024-01-01','paid'],[2,1,'2024-01-02','paid'],[3,1,'2024-01-03','paid']],order_items:[[1,1,1,0]]}});
 academy.datasets.push({name:'hidden_ungraded',rows:{members:[[1,'빈점수',null,'2024-01-01'],[2,'새회원','서울','2024-01-01']],courses:[[1,'SQL 시작','데이터',1],[2,'독서','교양',0]],enrollments:[[1,1,1,'2024-01-01',null]],attempts:[[1,1,1,'2024-01-01',null],[2,1,1,'2024-01-02',null]],activity:[[1,1,'2024-01-01','login',0],[2,1,'2024-01-03','login',0],[3,1,'2024-01-06','login',0]]}});
 // 같은 비어 있지 않은 등록 집합을 가진 회원 쌍도 숨김 데이터에서 검증한다.
-academy.datasets.find(d=>d.name==='hidden_sparse').rows.enrollments.push([50,30,20,'2024-03-01',null]);
+const academySparse=academy.datasets.find(d=>d.name==='hidden_sparse').rows;
+academySparse.enrollments.push([50,30,20,'2024-03-01',null]);
+// 합격선 80점을 포함하는 회원과 1점 부족한 회원을 구분한다.
+academySparse.members.push([41,'합격선',null,'2024-03-01'],[42,'경계미달',null,'2024-03-01']);
+academySparse.attempts.push([901,41,20,'2024-03-02',80],[902,41,20,'2024-03-03',95],
+  [903,42,20,'2024-03-02',79],[904,42,20,'2024-03-03',95]);
 // 공개 기대값은 정답 SQL 실행 결과를 복사하지 않고 아래에서 별도 산술·배열 연산으로 계산한다.
 const checks=[];
 const sc=shop.datasets[0].rows, ac=academy.datasets[0].rows;

@@ -41,7 +41,8 @@ test('하루 6+2 고정 배정, 재시작, 오답·도움 사용·중복 제출�
     now=new Date(2026,8,7,0,1);
     const next=store.snapshot();
     assert.equal(next.today.date,'2026-09-07');
-    assert.equal(next.today.done.length,0);
+    assert.deepEqual(next.today.done,[id]);
+    assert.equal(next.history[next.today.date].total,0);
     assert.ok(next.due.some(item=>item.id===id));
     store.answer({id,answer:solution.answer,review:true});
     assert.equal(store.snapshot().records[id].due,'2026-09-10');
@@ -394,7 +395,7 @@ test('하루 목표 사이클을 저장하고 사이클 완료 수로 목표 달
   }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
 
-for(const queryCount of [0,1])test(`쿼리 ${queryCount}/2 후 자정·미접속·재시작은 같은 단원 6+2와 초안을 보존한다`,()=>{
+for(const queryCount of [0,1])test(`쿼리 ${queryCount}/2 후 자정·미접속·재시작은 남은 쿼리와 초안을 보존한다`,()=>{
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'sql-unfinished-'));
   try{
     const {PracticeStore}=require('../lib/core.cjs'),unit=require('../content/lessons.cjs')[0];
@@ -404,12 +405,25 @@ for(const queryCount of [0,1])test(`쿼리 ${queryCount}/2 후 자정·미접속
     for(const id of unit.queries.slice(0,queryCount))learning.queryResult(id,{status:'correct'});
     const history=learning.snapshot().history['2026-09-22'];
     for(const d of [23,27]){
-      now=new Date(2026,8,d);learning=new Learning(dir,()=>now);const s=learning.snapshot();
+      now=new Date(2026,8,d);if(d===27)learning=new Learning(dir,()=>now);const s=learning.snapshot();
       assert.equal(s.today.unit,unit.id);assert.equal(s.today.blanks.length,6);assert.equal(s.today.queries.length,2);
-      assert.deepEqual(s.today.done,[]);assert.deepEqual(s.today.queriesDone,[]);assert.equal(s.history[s.today.date].total,0);
+      assert.deepEqual(s.today.done,unit.cards.map(c=>c.id));assert.deepEqual(s.today.queriesDone,unit.queries.slice(0,queryCount));
+      assert.equal(s.history[s.today.date].total,0);
       assert.deepEqual(s.history['2026-09-22'],history);assert.equal(s.today.courseComplete,false);
       assert.equal(new PracticeStore(dir).progress[unit.queries[1]].sql,'SELECT 123 AS saved_draft');
     }
+    learning.queryResult(unit.queries.at(-1),{status:'wrong'});
+    assert.equal(learning.snapshot().today.completedCycleCount,0);
+    for(const id of unit.queries.slice(queryCount))learning.queryResult(id,{status:'correct'});
+    learning.queryResult(unit.queries.at(-1),{status:'correct'});
+    const finished=new Learning(dir,()=>now).snapshot();
+    assert.equal(finished.today.currentCycleComplete,true);
+    assert.equal(finished.today.completedCycleCount,1);
+    assert.equal(finished.history['2026-09-27'].total,2-queryCount);
+    assert.deepEqual(finished.history['2026-09-22'],history);
+    const {learningGoal}=require('../lib/learning.cjs');
+    assert.equal(learningGoal(learning.data,'2026-09-27').goalComplete,true);
+    assert.notEqual(learning.startExtra().today.unit,unit.id);
   }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
 test('과거 정답 증거를 합쳐 중간 미완료 단원을 찾고 잘못된 오늘 완료만 보정한다',()=>{

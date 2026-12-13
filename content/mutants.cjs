@@ -9,7 +9,9 @@ function mutate(id, before, after, reason) {
 }
 module.exports = [
   mutate('level1_04', "status='paid' AND ", '', '취소 주문을 1월 결제 주문에 포함한다. 공개와 hidden_edges에서 검출된다.'),
+  mutate('level1_04', "ordered_at<'2024-02-01'", "ordered_at<='2024-02-01'", '1월 집계에 다음 달 첫날 주문까지 포함한다.'),
   mutate('level2_07', 'SUM(quantity*unit_price)', 'SUM(DISTINCT quantity*unit_price)', '서로 다른 동일 금액 상품 행을 제거한다. 공개 주문 3의 두 행으로 검출된다.'),
+  {...mutate('level2_50', 'MIN(score)>=80', 'MIN(score)>80', '최저점이 정확히 80점인 회원을 제외한다.'), hiddenOnly:'hidden_sparse'},
   mutate('level3_01', 'COUNT(o.order_id)', 'COUNT(*)', '주문 없는 고객의 확장 NULL 행을 1건으로 센다. 공개 고객 5로 검출된다.'),
   mutate('level3_07', 'LEFT JOIN order_items', 'JOIN order_items', '상품 없는 주문을 평균 분모에서 제외한다. hidden_sparse의 빈 주문 100과 주문액 200인 주문 90이 이를 구분한다.'),
   mutate('level4_02', 'DENSE_RANK()', 'ROW_NUMBER()', '같은 가격 상품에 서로 다른 순위를 부여한다. 공개 도서 분류 가격 동점에서 검출된다.'),

@@ -4,7 +4,7 @@
   let data,workspace,mode='today',session=[],sessionIndex=0,sessionKind='daily',card,working=false;
   const drafts=new Map();
   let lastDailyState,reminderPending;
-  let calendarDate,selectedDate;
+  let selectedDate;
   let queryLevel='all',querySearch='',catalogScroll=0;
   const node=(tag,text,className)=>{const el=document.createElement(tag);if(text!==undefined)el.textContent=text;if(className)el.className=className;return el;};
   const error=e=>{$('learning-error').textContent=e.message||String(e);$('learning-error').hidden=false;};
@@ -45,6 +45,7 @@
   async function refresh(){data=await api.learning();render();}
   function render(){
     const t=data.today,total=t.done.length+t.queriesDone.length,due=reviews(),goal=dailyGoal(),goalCycles=goal.cycles,completedCycles=t.completedCycleCount??0,currentComplete=Boolean(t.currentCycleComplete),goalComplete=Boolean(t.goalComplete??data.history[t.date]?.complete),courseComplete=Boolean(t.courseComplete),cycleNumber=(t.completedCycles?.length||0)+1,extraCycles=Math.max(0,completedCycles-goalCycles),goalProgress=Math.min(completedCycles,goalCycles);
+    const carried=(t.carriedBlanks?.length||0)+(t.carriedQueries?.length||0);
     if(lastDailyState?.date===t.date&&!lastDailyState.complete&&goalComplete)reminderPending=t.date;
     lastDailyState={date:t.date,complete:goalComplete};
     $('today-date').textContent=`${t.date.replaceAll('-','.')} · 오늘의 루틴`;
@@ -52,10 +53,11 @@
     $('completed-days').textContent=`하루 목표 달성 ${data.completedDays}일`;
     $('daily-goal-detail').textContent=extraCycles?`오늘 목표 ${goalProgress} / ${goalCycles}사이클 달성 · 추가 ${extraCycles}사이클 완료`:`오늘 목표 ${goalProgress} / ${goalCycles}사이클 ${goalComplete?'달성':'완료'}`;
     $('daily-title').textContent=courseComplete?'전체 과정을 완료했어요':goalComplete?'오늘의 목표를 모두 마쳤어요!':currentComplete?'사이클을 마쳤어요':data.units.find(u=>u.id===t.unit||u.queries.includes(t.queries[0]))?.title||'오늘의 SQL 연습';
-    $('daily-copy').textContent=courseComplete?'모든 단원의 빈칸과 필수 쿼리를 마쳤어요. 복습과 단원별 다시 풀기로 기억을 다져 보세요.':goalComplete?(due.length?`오늘 복습할 문제 ${due.length}개가 있어요.`:'오늘 목표를 달성했어요. 복습하거나 추가 학습을 이어서 해 보세요.'):currentComplete?'이 사이클을 마쳤어요. 다음 사이클을 시작하면 오늘 목표에 계속 반영됩니다.':'빈칸 여섯 문제, 쿼리 두 문제. 오늘도 차근차근 쌓아가요.';
+    $('daily-copy').textContent=courseComplete?'모든 단원의 빈칸과 필수 쿼리를 마쳤어요. 복습과 단원별 다시 풀기로 기억을 다져 보세요.':goalComplete?(due.length?`오늘 복습할 문제 ${due.length}개가 있어요.`:'오늘 목표를 달성했어요. 복습하거나 추가 학습을 이어서 해 보세요.'):currentComplete?'이 사이클을 마쳤어요. 다음 사이클을 시작하면 오늘 목표에 계속 반영됩니다.':carried?`이 단원에서 남은 ${8-total}문제를 이어서 풀 수 있어요.`:'빈칸 여섯 문제, 쿼리 두 문제. 오늘도 차근차근 쌓아가요.';
     $('daily-count').replaceChildren(node('span',String(total)),node('span','/ 8'));
+    $('daily-progress-label').textContent=carried?'단원 누적 진도':'현재 사이클';
     $('daily-progress').value=total;$('daily-detail').textContent=`빈칸 ${t.done.length}/6 · 쿼리 ${t.queriesDone.length}/2 · 오늘 총 ${data.history[t.date].total}문제 완료`;
-    $('start-daily').disabled=!workspace;$('start-daily').hidden=currentComplete&&!due.length&&data.hasMore;$('start-daily').textContent=currentComplete||courseComplete?(due.length?'복습 시작':'개념 목록 보기'):total?'오늘 학습 이어하기':'오늘의 학습 시작';
+    $('start-daily').disabled=!workspace;$('start-daily').hidden=currentComplete&&!due.length&&data.hasMore;$('start-daily').textContent=currentComplete||courseComplete?(due.length?'복습 시작':'개념 목록 보기'):carried?'미완료 문제 이어 풀기':total?'오늘 학습 이어하기':'오늘의 학습 시작';
     $('start-extra').hidden=!currentComplete||!data.hasMore;$('start-extra').disabled=!workspace||!data.hasMore;
     $('start-extra').classList.toggle('secondary',due.length>0);
     $('start-extra').textContent=completedCycles<goalCycles?'다음 사이클 시작':'추가 학습하기';
@@ -109,14 +111,19 @@
   }
   function renderCalendar(){
     const today=data.today.date;
-    if(!calendarDate)calendarDate=new Date(`${today}T12:00:00`);
-    if(!selectedDate)selectedDate=calendarDate.getFullYear()===Number(today.slice(0,4))?today:`${calendarDate.getFullYear()}-01-01`;
-    const month=calendarYear(calendarDate.getFullYear(),today,data.history);
-    $('calendar-month').textContent=`${month.year}년`;
-    $('calendar-next').disabled=month.year>=Number(today.slice(0,4));
-    $('activity-summary').textContent=`${month.days.filter(d=>d.total>0&&d.status!=='future').length}일 학습 · ${month.days.filter(d=>d.status!=='future').reduce((sum,d)=>sum+d.total,0)}문제 완료 · 목표 달성 ${month.completed}일`;
-    $('calendar-days').replaceChildren();
-    for(let i=0;i<month.offset;i++)$('calendar-days').append(node('span'));
+    if(!selectedDate||selectedDate>today)selectedDate=today;
+    const [year,monthNumber]=selectedDate.split('-').map(Number);
+    const month=calendarMonth(year,monthNumber-1,today,data.history);
+    const heading=$('calendar-month'),label=`${year}년 ${monthNumber}월`;
+    if(heading.textContent!==label)heading.textContent=label;
+    $('calendar-next').disabled=selectedDate.slice(0,7)===today.slice(0,7);
+    const studied=month.days.filter(d=>d.total>0&&d.status!=='future');
+    $('activity-summary').textContent=`${studied.length}일 학습 · ${studied.reduce((sum,d)=>sum+d.total,0)}문제 완료 · 목표 달성 ${month.completed}일`;
+    const grid=$('calendar-days');
+    grid.replaceChildren();
+    for(let i=0;i<month.offset;i++){
+      const spacer=node('span');spacer.setAttribute('aria-hidden','true');grid.append(spacer);
+    }
     for(const d of month.days){
       const b=node('button',undefined,'calendar-day');b.type='button';b.dataset.date=d.date;b.dataset.status=d.status;
       b.dataset.intensity=d.total>=16?'4':d.total>=8?'3':d.total>=4?'2':d.total?'1':'0';
@@ -125,17 +132,45 @@
       if(d.date===today)b.setAttribute('aria-current','date');
       b.setAttribute('aria-label',`${d.date} · ${d.status==='future'?'예정':`${d.total}문제 완료${d.status==='complete'?' · 목표 달성':''}`}`);
       b.title=b.getAttribute('aria-label');
-      b.append(node('small',d.total?`${d.total}${d.status==='complete'?' ✓':''}`:'·','sr-only'));
-      b.addEventListener('click',()=>{selectedDate=d.date;renderCalendar();$('calendar-days').querySelector(`[data-date="${selectedDate}"]`).focus({preventScroll:true});});$('calendar-days').append(b);
+      b.append(node('span',Number(d.date.slice(-2)),'calendar-date'));
+      if(d.status!=='future'&&(d.total||d.status==='complete')){
+        b.append(node('small',`${d.total}${d.status==='complete'?' ✓':''}`,'calendar-count'));
+      }
+      b.addEventListener('click',()=>selectCalendarDay(d.date));
+      grid.append(b);
     }
-    const selected=month.days.find(d=>d.date===selectedDate)||month.days[0];
-    const cycleDetail=selected.goalCycles===null?'사이클 상세를 확인할 수 없는 기존 기록입니다.':`목표 ${selected.goalCycles}사이클 · ${selected.completedCycles??0}사이클 완료`;
-    $('calendar-detail').replaceChildren(node('h2',`${selected.date.replaceAll('-','.')}의 기록`),node('p',selected.status==='complete'?'하루 목표 달성!':selected.recorded?'조금씩 쌓는 중':'저장된 학습 기록이 없어요'),node('strong',`${selected.total}문제 완료`),node('p',`빈칸 ${selected.blankCount}개 · 쿼리 ${selected.queryCount}개`),node('p',cycleDetail));
+    const selected=month.days.find(d=>d.date===selectedDate);
+    const detail=$('calendar-detail');
+    detail.replaceChildren(node('h2',`${selected.date.replaceAll('-','.')}의 기록`),node('p',selected.status==='complete'?'하루 목표 달성!':selected.recorded?'저장된 학습 내역':'저장된 학습 기록이 없어요'),node('strong',`${selected.total}문제 완료`),node('p',`빈칸 ${selected.blankCount}개 · 쿼리 ${selected.queryCount}개`));
+    if(selected.recorded){
+      const cycles=selected.goalCycles===null?'사이클 상세를 확인할 수 없는 기존 기록입니다.':`목표 ${selected.goalCycles}사이클 · ${selected.completedCycles??0}사이클 완료`;
+      detail.append(node('p',cycles));
+    }
   }
-  for(const [id,offset] of [['calendar-prev',-1],['calendar-next',1]])$(id).addEventListener('click',()=>{calendarDate=new Date(calendarDate.getFullYear()+offset,0,1);selectedDate=null;renderCalendar();});
+  function selectCalendarDay(date){
+    selectedDate=date;
+    renderCalendar();
+    $('calendar-days').querySelector('[aria-pressed="true"]').focus();
+  }
+  for(const [id,offset] of [['calendar-prev',-1],['calendar-next',1]])$(id).addEventListener('click',()=>{
+    const [year,month]=selectedDate.split('-').map(Number);
+    const first=new Date(year,month-1+offset,1);
+    const date=calendarDateKey(first.getFullYear(),first.getMonth(),1),today=data.today.date;
+    selectedDate=date.slice(0,7)===today.slice(0,7)?today:date;
+    renderCalendar();
+    if($(id).disabled)$('calendar-today').focus();
+  });
   // 한 번의 탭으로 진입하고 방향키로 일·주 단위 이동한다.
-  $('calendar-days').addEventListener('keydown',e=>{const offset={ArrowUp:-1,ArrowDown:1,ArrowLeft:-7,ArrowRight:7}[e.key];if(!offset||!e.target.dataset.date)return;e.preventDefault();const days=[...$('calendar-days').querySelectorAll('button')],next=days[days.indexOf(e.target)+offset];if(next&&!next.disabled)next.click();});
-  $('calendar-today').addEventListener('click',()=>{calendarDate=null;selectedDate=null;renderCalendar();});
+  $('calendar-days').addEventListener('keydown',e=>{
+    const offset={ArrowLeft:-1,ArrowRight:1,ArrowUp:-7,ArrowDown:7}[e.key];
+    if(!offset||!e.target.dataset.date)return;
+    e.preventDefault();
+    const [year,month,day]=e.target.dataset.date.split('-').map(Number);
+    const next=new Date(year,month-1,day+offset);
+    const date=calendarDateKey(next.getFullYear(),next.getMonth(),next.getDate());
+    if(date<=data.today.date)selectCalendarDay(date);
+  });
+  $('calendar-today').addEventListener('click',()=>selectCalendarDay(data.today.date));
   // 기존 문제·단계·풀이 상태를 재사용하고 목록 화면에서만 탐색한다.
   function renderQueryMission(){
     const current=workspace?.current(),t=data.today;
@@ -201,7 +236,7 @@
     if(!ids.length){await show('today');return;}
     if(working||workspace?.busy()||$('daily-concept-dialog').open)return;
     session=ids;sessionIndex=0;sessionKind=kind;
-    if(kind==='daily'){
+    if(kind==='daily'&&!data.today.carriedBlanks){
       const unit=data.units[allCards().find(c=>c.id===ids[0]).unit];
       $('daily-concept-title').textContent=unit.title;$('daily-concept-copy').textContent=unit.concept;
       $('daily-concept-dialog').showModal();return;
@@ -327,4 +362,9 @@
   // 빈칸 학습은 MySQL 시작을 기다리지 않아도 표시한다. 자정 이후에는 새 배정을 읽는다.
   void api.storageState().then(s=>{if(s.status!=='blocked')void safely(refresh)();});
   window.addEventListener('focus',safely(refresh));
+  function refreshAtMidnight(){
+    const next=new Date();next.setHours(24,0,0,0);
+    setTimeout(()=>{void safely(refresh)();refreshAtMidnight();},next.getTime()-Date.now());
+  }
+  refreshAtMidnight();
 })();
