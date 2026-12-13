@@ -6,6 +6,9 @@ const path = require('node:path');
 const { Engine } = require('../lib/engine.cjs');
 const { validatePack, compareResults, hasFinalOrder } = require('../lib/core.cjs');
 const {PracticeService}=require('../lib/service.cjs');
+const {needsExecution}=require('../lib/learning.cjs');
+const {solutionMutants,blankMutants}=require('./mutations.cjs');
+const cards=require('../content/lessons.cjs').flatMap(unit=>unit.cards);
 
 async function main() {
   const runtime=fs.mkdtempSync(path.join(os.tmpdir(),'yoursql-mysql-'));
@@ -82,7 +85,10 @@ async function main() {
     assert.equal(wrong.status,'wrong');
     assert.equal(wrong.cases[0].passed,true);
     assert.equal(wrong.comparison.kind,'equal');
-    assert.deepEqual(wrong.cases.slice(1).map(c=>c.passed),[true,false,true]);
+    assert.equal(wrong.cases[service.entry(id).pack.datasets.findIndex(d=>d.name===mutant.hiddenOnly)].passed,false);
+    assert.equal((await service.submit({id:'level1_01',sql:`(${service.entry('level1_01').problem.solution})`})).status,'correct','괄호로 감싼 조회');
+    await checkBlanks(service);
+    await checkMutations(packs,engine);
     assert.equal(service.store.logs()[0].result.comparison,undefined);
     await checkAnalysisPack(service,engine);
     // 마지막 ORDER BY를 지운 쿼리는 두 행 이상을 반환하는 모든 문제에서 실패해야 한다.
@@ -99,6 +105,45 @@ async function main() {
     fs.writeFileSync(path.join(__dirname,'../artifacts/mysql-audit.json'),JSON.stringify({version:engine.version,problems:300,cases:count,independentChecks:checks.length,mutantsDetected:detected.size,audit},null,2));
     console.log(`전체 통과: 300문제, ${count}개 실행, 독립 예제 ${checks.length}개`);
   } finally { await engine.stop();fs.rmSync(runtime,{recursive:true,force:true}); }
+}
+
+// 같은 결과를 내는 다른 빈칸 답은 통과하고 조건을 어긴 답은 실패한다.
+async function checkBlanks(service) {
+  const card=id=>cards.find(c=>c.id===id);
+  for (const [id,answer,expected] of [
+    ['blank37',"COUNT(CASE WHEN status='paid' THEN 1 END)",true],['unit11_variant2',"('부산','서울')",true],['unit2_variant1','score>79',true],['blank32',"NOT city='서울'",true],
+    ['blank37',"SUM(status='canceled')",false],['unit2_variant1','score>80',false],['blank52','JOIN',false],['blank37','SUM(',false]
+  ]) assert.equal(await service.checkBlank(card(id),answer),expected,`${id}: ${answer}`);
+  console.log('빈칸 동치 답안 실행 확인');
+}
+
+// 알려진 동치 표기를 제외한 변이는 최소 한 데이터에서 오답이어야 한다.
+async function checkMutations(packs,engine) {
+  const baselineFile=path.join(__dirname,'mutation-baseline.json'), survivors=[];
+  let total=0;
+  for (const pack of packs) {
+    const ids=new Set(pack.problems.map(p=>p.id));
+    let pending=[...pack.problems.flatMap(solutionMutants),...cards.filter(c=>ids.has(c.problemId)).flatMap(c=>blankMutants(c).filter(m=>needsExecution(c,m.answer)))];
+    total+=pending.length;
+    for (let index=0;index<pack.datasets.length;index++) {
+      await engine.prepare(pack,index);
+      const references=new Map(), next=[];
+      for (const mutant of pending) {
+        if (!references.has(mutant.reference)) references.set(mutant.reference,await engine.query(mutant.reference));
+        const expected=references.get(mutant.reference);
+        let actual;
+        try { actual=await engine.query(mutant.sql); } catch(error) { if (!error.answerError) throw error; continue; }
+        const unordered=expected.rows.length>1&&hasFinalOrder(mutant.reference)&&!hasFinalOrder(mutant.sql);
+        if (!unordered&&compareResults(expected,actual,true).passed) next.push(mutant);
+      }
+      pending=next;
+    }
+    survivors.push(...pending.map(m=>m.key));
+  }
+  if (process.env.UPDATE_MUTATION_BASELINE==='1') fs.writeFileSync(baselineFile,JSON.stringify(survivors.sort(),null,2)+'\n');
+  const known=new Set(JSON.parse(fs.readFileSync(baselineFile,'utf8')));
+  assert.deepEqual(survivors.filter(key=>!known.has(key)),[],'숨은 데이터가 구분하지 못하는 새 오답이 있습니다');
+  console.log(`자동 변이 ${total}개 중 ${total-survivors.length}개 검출, 구분 불가 목록 ${survivors.length}개`);
 }
 
 function withoutFinalOrder(sql) {

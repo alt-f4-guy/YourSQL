@@ -52,12 +52,13 @@ else {
     if(app.isPackaged) seedThemes(themeDirectory,[packagedThemes.legacy,process.resourcesPath]);
     else fs.mkdirSync(themeDirectory,{recursive:true});
     engine=new Engine(path.join(directory,'engine'));
+    const {Learning,needsExecution}=require('./lib/learning.cjs');
     let learning,storageFailure;
     const loadStores=()=>{
       storageFailure=null;
       try{
         service=new PracticeService(path.join(__dirname,'content'),directory,engine);
-        learning=new (require('./lib/learning.cjs').Learning)(directory,undefined,service.store.logs());
+        learning=new Learning(directory,undefined,service.store.logs());
       }catch(error){storageFailure={status:'blocked',issues:[{file:directory,code:error.code||'EREAD',message:error.message}]};}
     };
     const storageState=()=>{
@@ -125,12 +126,15 @@ else {
     handle('testReminder',()=>reminderRuntime.check({test:true}));
     handle('setDailyGoal',value=>learning.setDailyGoal(value));
     handle('startExtra',()=>learning.startExtra());
-    handle('blankAnswer',value=>learning.answer(value));
+    handle('blankAnswer',async value=>{
+      const card=learning.card(value.id);
+      return learning.answer(value,needsExecution(card,value.answer)?await service.checkBlank(card,value.answer.trim()):false);
+    });
     handle('blankReveal',id=>learning.reveal(id));
     handle('learningAssist',id=>{service.entry(id);learning.assist(id);});
-    handle('study',()=>service.store.study());
+    handle('study',()=>service.store.study(new Date(),learning.studyDates()));
     handle('history',()=>service.store.logs());
-    handle('solution',id=>{const p=service.entry(id).problem;return {sql:p.solution,explanation:p.explanation};});
+    handle('solution',id=>{const p=service.entry(id).problem;learning.revealed(id);return {sql:p.solution,explanation:p.explanation};});
     handle('retryEngine',()=>service.exclusive(async()=>{
       try {await engine.start();} catch {}
       return {ready:engine.ready,message:engine.message,missing:engine.missing};
@@ -164,7 +168,17 @@ else {
     themeWatcher.on('error',()=>{
       if (window && !window.isDestroyed()) window.webContents.send('practice:themesChanged');
     });
-    window.on('close',event=>{if (!closing) {event.preventDefault();window.webContents.send('practice:beforeClose');}});
+    // 중단된 화면은 초안 저장 응답을 보낼 수 없으므로 종료를 막지 않는다.
+    let unavailable=false,lastCrash=0;
+    window.webContents.on('render-process-gone',()=>{
+      unavailable=true;
+      const now=Date.now(),repeated=now-lastCrash<10000;lastCrash=now;
+      if(!closing&&!repeated)setImmediate(()=>{if(!closing&&!window.isDestroyed())window.webContents.reload();});
+    });
+    window.webContents.on('did-finish-load',()=>{unavailable=false;});
+    window.on('unresponsive',()=>{unavailable=true;});
+    window.on('responsive',()=>{unavailable=false;});
+    window.on('close',event=>{if(unavailable)closing=true;if (!closing) {event.preventDefault();window.webContents.send('practice:beforeClose');}});
     Menu.setApplicationMenu(Menu.buildFromTemplate([
       {label:appName,submenu:[{label:`${appName} 정보`,role:'about'},{type:'separator'},...(process.platform==='darwin'?[{label:'가리기',role:'hide'},{label:'다른 앱 가리기',role:'hideOthers'},{type:'separator'}]:[]),{label:'종료',role:'quit'}]},
       {label:'편집',submenu:[{label:'실행 취소',role:'undo'},{label:'다시 실행',role:'redo'},{type:'separator'},{label:'잘라내기',role:'cut'},{label:'복사',role:'copy'},{label:'붙여넣기',role:'paste'},{label:'모두 선택',role:'selectAll'}]},

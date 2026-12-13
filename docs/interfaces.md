@@ -27,6 +27,12 @@ IPC 실패는 예외로 전달되므로 화면은 오류를 표시한다. 제출
 ## 화면 파일
 `ui/index.html`, `ui/style.css`, `ui/app.js`만 사용한다. 외부 CDN·프레임워크 없이 동작한다. CSP script-src 'self', style-src 'self'를 기준으로 작성한다. 사용자 내용은 textContent로 렌더한다. UI는 한국어이며 SQL 키워드·테이블 식별자는 유지한다.
 
+## 빈칸 채점
+
+`blankAnswer`는 표기를 먼저 비교하고, 다르면 채운 SQL을 해당 문제팩의 모든 데이터에서 실행해 기준 SQL과 비교한다. MySQL을 사용할 수 없으면 표기 비교만 한다. 문자열 안의 빈칸과 `WHERE`·`NULLIF` 문제는 실행 결과만으로 개념을 구분할 수 없어 표기로만 채점한다.
+
+숨은 데이터는 `npm run test:mysql`의 자동 변이 검사로 확인한다. 구분할 수 없는 변이는 `tests/mutation-baseline.json`에 있으며, 검토 후 `UPDATE_MUTATION_BASELINE=1`로 갱신한다.
+
 ## 복습·힌트·학습일 확장
 
 문제의 선택 필드 `hints`는 비어 있지 않은 문자열 정확히 3개(각 5,000자 이하)로, 핵심 개념·접근 순서·빈칸 SQL 골격 순서다. 필드가 없는 기존 문제팩도 지원한다.

@@ -444,3 +444,51 @@ test('과거 정답 증거를 합쳐 중간 미완료 단원을 찾고 잘못된
     assert.equal(learning.snapshot().hasMore,false);
   }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
+
+// MySQL 없이 인정하는 표기와 실행 확인이 필요한 답을 구분한다.
+test('빈칸은 같은 뜻의 표기를 인정하고 실행 결과로 다른 답을 확인한다',()=>{
+  const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),{Learning,needsExecution}=require('../lib/learning.cjs');
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'sql-blank-equivalent-'));
+  try{
+    const store=new Learning(dir),check=(id,answer,...rest)=>store.answer({id,answer},...rest);
+    for(const [id,answer] of [['blank32',"city != '서울'"],['blank49','inner join'],['blank52','LEFT OUTER JOIN'],['blank9','IFNULL'],['blank50','o.customer_id = c.customer_id'],['unit1_variant3','1=required']]){
+      assert.equal(needsExecution(store.card(id),answer),false,id);assert.equal(check(id,answer).correct,true,id);
+      assert.equal(store.data.records[id].due,null,id);
+    }
+    assert.equal(check('blank32',"city<>'부산'").correct,false);
+    const card=store.card('blank37'),other="COUNT(CASE WHEN status='paid' THEN 1 END)";
+    assert.equal(needsExecution(card,other),true);
+    assert.match(check('blank37',other,null).explanation,/MySQL에 연결되지 않아/);
+    const accepted=check('blank37',other,true);
+    assert.equal(accepted.correct,true);assert.match(accepted.explanation,/예시 답: SUM/);
+    // 개념 확인이 필요한 답·문자열 패턴·주석은 실행 결과로 대체하지 않는다.
+    const all=require('../content/lessons.cjs').flatMap(unit=>unit.cards);
+    for(const answer of ['WHERE','NULLIF','김%','%Y-%m'])assert.equal(needsExecution(all.find(c=>c.answer===answer),'HAVING'),false,answer);
+    assert.equal(needsExecution(card,"SUM(status='paid') -- "),false);
+  }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});
+
+test('정답을 본 날 맞힌 문제는 다음 날 한 번 복습하고 빈칸 학습일을 집계한다',()=>{
+  const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),{Learning}=require('../lib/learning.cjs');
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'sql-revealed-'));
+  try{
+    let now=new Date(2026,0,5,12);const store=new Learning(dir,()=>now),record=id=>store.data.records[id];
+    assert.deepEqual(store.studyDates(),[]);
+    const answer=store.reveal('blank1').answer;assert.deepEqual(store.studyDates(),[]);
+    store.answer({id:'blank1',answer});
+    assert.deepEqual([record('blank1').due,record('blank1').reviewTotal,record('blank1').revealedOn],['2026-01-06',1,undefined]);
+    // 이미 맞힌 뒤 해설을 보거나 힌트만 본 문제는 등록하지 않는다.
+    const second=store.card('blank2').answer;store.answer({id:'blank2',answer:second});store.reveal('blank2');store.answer({id:'blank2',answer:second});
+    assert.equal(record('blank2').due,null);
+    store.assist('level1_01');store.queryResult('level1_01',{status:'correct'});assert.equal(record('level1_01').due,null);
+    store.revealed('level1_02');store.queryResult('level1_02',{status:'correct'});assert.equal(record('level1_02').due,'2026-01-06');
+    // 복습 중 열람은 틀린 회차로, 열람 없는 다음 복습은 정상 완료로 처리한다.
+    now=new Date(2026,0,6,12);store.reveal('blank1');store.answer({id:'blank1',answer,review:true});
+    assert.deepEqual([record('blank1').due,record('blank1').reviewCount,record('blank1').reviewTotal],['2026-01-07',1,2]);
+    now=new Date(2026,0,7,12);store.answer({id:'blank1',answer,review:true});assert.equal(record('blank1').due,null);
+    // 오답만 제출한 날도 학습일이다.
+    now=new Date(2026,0,8,12);store.answer({id:'blank3',answer:'틀림'});
+    assert.deepEqual(store.studyDates(),['2026-01-05','2026-01-06','2026-01-07','2026-01-08']);
+    const {PracticeStore}=require('../lib/core.cjs');assert.equal(new PracticeStore(dir).study(now,store.studyDates()).current,4);
+  }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});

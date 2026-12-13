@@ -22,9 +22,9 @@ test('공개 결과 차이의 행 횟수와 순서는 실제 채점의 숫자 �
 test('최종 ORDER BY만 정렬로 인정한다',()=>{
   const {hasFinalOrder}=require('../lib/core.cjs');
   for(const sql of ['SELECT a FROM t ORDER BY a','select a from t order /* 정렬 */\n by a;','(SELECT 1) UNION (SELECT 2) ORDER BY 1',"SELECT ')' FROM t ORDER BY 1",
-    "SELECT 'it''s (' FROM t -- (\n ORDER BY 1",'WITH q AS (SELECT 1) SELECT * FROM q ORDER BY 1'])assert.equal(hasFinalOrder(sql),true,sql);
+    "SELECT 'it''s (' FROM t -- (\n ORDER BY 1",'WITH q AS (SELECT 1) SELECT * FROM q ORDER BY 1','(SELECT a FROM t ORDER BY a);'])assert.equal(hasFinalOrder(sql),true,sql);
   for(const sql of ['SELECT a FROM t','SELECT ROW_NUMBER() OVER(ORDER BY a) FROM t','SELECT * FROM (SELECT a FROM t ORDER BY a) q',"SELECT 'ORDER BY a' FROM t",
-    'SELECT a FROM t -- ORDER BY a','SELECT a FROM t # ORDER BY a','SELECT a /* ORDER BY a */ FROM t','SELECT `ORDER BY` FROM t'])assert.equal(hasFinalOrder(sql),false,sql);
+    'SELECT a FROM t -- ORDER BY a','SELECT a FROM t # ORDER BY a','SELECT a /* ORDER BY a */ FROM t','SELECT `ORDER BY` FROM t','(SELECT 1 ORDER BY 1) UNION (SELECT 2 ORDER BY 1)'])assert.equal(hasFinalOrder(sql),false,sql);
 });
 
 test('여러 행의 정렬 누락은 오답이고 한 행 결과에는 정렬을 요구하지 않는다',async()=>{
@@ -91,7 +91,13 @@ test('채점은 답안 오류와 서버 준비 오류를 구분한다',async()=>
     const service=new PracticeService(path.join(__dirname,'../content'),dir,engine);
     assert.equal((await service.submit({id:'level1_01',sql:'SELECT FROM'})).answerError,true);
     engine.prepare=async()=>{throw new Error('연결 실패');};
-    assert.equal((await service.submit({id:'level1_01',sql:'SELECT FROM'})).answerError,false);
+    const attempts=service.store.progress.level1_01.attempts,logs=service.store.logs().length;
+    const failed=await service.submit({id:'level1_01',sql:'SELECT FROM'});
+    assert.equal(failed.answerError,false);
+    // 서버 장애는 시도 횟수와 오답 기록을 늘리지 않는다.
+    assert.equal(failed.progress.attempts,attempts);assert.equal(service.store.logs().length,logs);
+    assert.equal((await service.submit({id:'level1_02',sql:'SELECT 1'})).progress?.attempts,undefined);
+    assert.equal(service.store.progress.level1_02.studyDays,undefined);
   }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
 

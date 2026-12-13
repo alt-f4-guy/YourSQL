@@ -110,6 +110,8 @@ academySparse.enrollments.push([50,30,20,'2024-03-01',null]);
 academySparse.members.push([41,'합격선',null,'2024-03-01'],[42,'경계미달',null,'2024-03-01']);
 academySparse.attempts.push([901,41,20,'2024-03-02',80],[902,41,20,'2024-03-03',95],
   [903,42,20,'2024-03-02',79],[904,42,20,'2024-03-03',95]);
+const boundary=require('./boundary-data.cjs');
+shop.datasets.push(...boundary.shop);academy.datasets.push(...boundary.academy);
 // 공개 기대값은 정답 SQL 실행 결과를 복사하지 않고 아래에서 별도 산술·배열 연산으로 계산한다.
 const checks=[];
 const sc=shop.datasets[0].rows, ac=academy.datasets[0].rows;
@@ -141,4 +143,4 @@ assert.equal(problems.length,300);assert.equal(new Set(problems.map(p=>p.id)).si
 for(let level=1;level<=5;level++)assert.equal(problems.filter(p=>p.level===level).length,60);
 for(const pack of packs){assert.ok(pack.datasets.length>=3);for(const data of pack.datasets)for(const table of pack.tables){assert.ok(Array.isArray(data.rows[table.name]));for(const row of data.rows[table.name])assert.equal(row.length,table.columns.length);}for(const p of pack.problems){assert.ok(p.tables.every(t=>pack.tables.some(x=>x.name===t)));assert.ok(p.columns.length>0);assert.match(p.solution,/^(SELECT|WITH) /);}}
 for(const check of checks){const p=problems.find(p=>p.id===check.id);assert.ok(p);assert.ok(check.rows.every(row=>row.length===p.columns.length));}
-console.log(`검증 통과: 2개 팩, 300개 고유 문제, 단계별 60개, 각 팩 4개 데이터 세트, 공개 독립 검산 ${checks.length}개`);
+console.log(`검증 통과: 2개 팩, 300개 고유 문제, 단계별 60개, 데이터 세트 ${packs.map(p=>p.datasets.length).join('·')}개, 공개 독립 검산 ${checks.length}개`);

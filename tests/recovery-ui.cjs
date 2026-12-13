@@ -22,8 +22,17 @@ async function checkIsolatedFailures(){
   assert.match(await page.evaluate(id=>window.practice.exportLog(id).then(()=>'',e=>e.message),logId),/EACCES/);
   assert.equal((await page.evaluate(()=>window.practice.storageState())).status,'ok');
   assert.deepEqual(await page.evaluate(()=>window.practice.saveDraft({id:'level1_01',sql:'SELECT 2'})),{ok:true});
+  // 화면이 중단되면 한 번 다시 불러오고, 곧바로 또 중단되면 종료를 막지 않는다.
+  const crash=()=>app.evaluate(({BrowserWindow})=>{BrowserWindow.getAllWindows()[0].webContents.forcefullyCrashRenderer();});
+  const loaded=app.evaluate(({BrowserWindow})=>new Promise(resolve=>BrowserWindow.getAllWindows()[0].webContents.once('did-finish-load',()=>resolve(true))));
+  await crash();assert.equal(await loaded,true);
+  const child=app.process(),exited=new Promise(resolve=>child.once('exit',()=>resolve(true)));
+  await crash();await new Promise(resolve=>setTimeout(resolve,1000));
+  await app.evaluate(({app})=>{setTimeout(()=>app.quit(),0);}).catch(()=>{});
+  assert.equal(await Promise.race([exited,new Promise(resolve=>setTimeout(()=>resolve(false),20000))]),true,'중단된 화면에서 종료');
+  app=null;
  }finally{if(app)await app.close();fs.rmSync(directory,{recursive:true,force:true});}
- console.log('손상된 문제팩 제외·내보내기 실패 후 학습 유지 PASS');
+ console.log('손상된 문제팩 제외·내보내기 실패 후 학습 유지·화면 중단 복구와 종료 PASS');
 }
 (async()=>{
  for(const name of ['learning.json','progress.json']){

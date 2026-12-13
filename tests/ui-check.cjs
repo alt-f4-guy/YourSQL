@@ -264,7 +264,8 @@ async function main(){
     assert.equal(await page.locator(`[data-date="${today}"]`).getAttribute('data-intensity'),'3');
     await page.screenshot({path:path.join(root,'artifacts','0.0.2-calendar-complete.png')});
     await page.locator('.learning-nav [data-mode="review"]').click();
-    assert.equal(await page.locator('#upcoming-list .review-item').count(),1);
+    // 틀린 빈칸과 해설을 보고 푼 쿼리가 다음 날 복습으로 남는다.
+    assert.equal(await page.locator('#upcoming-list .review-item').count(),2);
     await page.screenshot({path:path.join(root,'artifacts','0.0.2-review.png')});
     // Mac과 Windows의 같은 단축키로 완료한 복습 쿼리를 연속해서 이동한다.
     const reviewQueries=await page.evaluate(async()=>{

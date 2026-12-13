@@ -15,7 +15,7 @@
   // 불러오지 못한 문제팩의 복습은 기록을 유지하되 열 수 없는 동안 목록에서 제외한다.
   const reviews=()=>data.due.filter(item=>item.kind==='blank'||!workspace||problem(item.id));
   // 당일 복습 없음과 학습 기록 없음을 구분한다.
-  const reviewEmpty=()=>{const next=Object.values(data.records).filter(r=>r.kind&&r.due>data.today.date).map(r=>r.due).sort()[0];return next?`오늘 복습할 문제는 없어요. 다음 복습: ${next.replaceAll('-','.')}`:'예정된 복습이 없어요. 풀이 중 틀린 문제만 복습에 등록됩니다.';};
+  const reviewEmpty=()=>{const next=Object.values(data.records).filter(r=>r.kind&&r.due>data.today.date).map(r=>r.due).sort()[0];return next?`오늘 복습할 문제는 없어요. 다음 복습: ${next.replaceAll('-','.')}`:'예정된 복습이 없어요. 틀렸거나 정답을 보고 푼 문제만 복습에 등록됩니다.';};
   const reviewDetail=item=>`${item.reviewCount}/${item.reviewTotal}회 완료 · 복습일 ${item.due}${item.reviewFailed?' · 정답으로 마무리하면 다음 날 다시 복습':''}`;
   const reviewNotice=id=>{
     const r=data.records[id];if(!r?.due)return '';
@@ -270,7 +270,7 @@
     e.preventDefault();if(working)return;working=true;$('blank-check').disabled=true;
     try{
       const result=await api.blankAnswer({id:card.id,answer:$('blank-input').value,review:sessionKind==='review'});data=result.snapshot;render();
-      const feedback=$('blank-feedback');feedback.hidden=false;feedback.dataset.correct=String(result.correct);feedback.textContent=(result.correct?'정답이에요. ':'')+result.explanation+(result.correct&&sessionKind!=='review'?'':` ${reviewNotice(card.id)}`);
+      const feedback=$('blank-feedback');feedback.hidden=false;feedback.dataset.correct=String(result.correct);feedback.textContent=(result.correct?'정답이에요. ':'')+result.explanation+` ${reviewNotice(card.id)}`;
       if(result.correct){$('blank-input').disabled=true;$('blank-reveal').disabled=true;$('next-blank').hidden=false;$('next-blank').textContent=sessionIndex+1<session.length?'다음 문제 →':sessionKind==='daily'&&!data.today.queryDone?'전체 쿼리 작성으로 →':'학습 마치기';$('next-blank').focus();}else $('blank-input').focus();
     }finally{working=false;$('blank-check').disabled=$('blank-input').disabled;}
   }));
