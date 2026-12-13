@@ -12,7 +12,8 @@
   const allCards=()=>data.units.flatMap(unit=>unit.cards);
   const problem=id=>workspace?.problems.find(p=>p.id===id);
   const title=id=>allCards().find(c=>c.id===id)?.title||problem(id)?.title||id;
-  const reviews=()=>data.due;
+  // 불러오지 못한 문제팩의 복습은 기록을 유지하되 열 수 없는 동안 목록에서 제외한다.
+  const reviews=()=>data.due.filter(item=>item.kind==='blank'||!workspace||problem(item.id));
   // 당일 복습 없음과 학습 기록 없음을 구분한다.
   const reviewEmpty=()=>{const next=Object.values(data.records).filter(r=>r.kind&&r.due>data.today.date).map(r=>r.due).sort()[0];return next?`오늘 복습할 문제는 없어요. 다음 복습: ${next.replaceAll('-','.')}`:'예정된 복습이 없어요. 풀이 중 틀린 문제만 복습에 등록됩니다.';};
   const reviewDetail=item=>`${item.reviewCount}/${item.reviewTotal}회 완료 · 복습일 ${item.due}${item.reviewFailed?' · 정답으로 마무리하면 다음 날 다시 복습':''}`;

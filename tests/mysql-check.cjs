@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { Engine } = require('../lib/engine.cjs');
-const { validatePack, compareResults } = require('../lib/core.cjs');
+const { validatePack, compareResults, hasFinalOrder } = require('../lib/core.cjs');
 const {PracticeService}=require('../lib/service.cjs');
 
 async function main() {
@@ -85,10 +85,27 @@ async function main() {
     assert.deepEqual(wrong.cases.slice(1).map(c=>c.passed),[true,false,true]);
     assert.equal(service.store.logs()[0].result.comparison,undefined);
     await checkAnalysisPack(service,engine);
+    // 마지막 ORDER BY를 지운 쿼리는 두 행 이상을 반환하는 모든 문제에서 실패해야 한다.
+    let orderChecks=0;
+    for (const problem of all) {
+      const sql=withoutFinalOrder(problem.solution);
+      if (sql===null||!audit.some(a=>a.id===problem.id&&a.rows>1)) continue;
+      assert.equal((await service.submit({id:problem.id,sql:problem.solution})).status,'correct',problem.id);
+      assert.equal((await service.submit({id:problem.id,sql})).status,'wrong',`${problem.id}: ORDER BY 누락`);
+      orderChecks++;
+    }
+    console.log(`ORDER BY 누락 오답 확인: ${orderChecks}문제`);
     fs.mkdirSync(path.join(__dirname,'../artifacts'),{recursive:true});
     fs.writeFileSync(path.join(__dirname,'../artifacts/mysql-audit.json'),JSON.stringify({version:engine.version,problems:300,cases:count,independentChecks:checks.length,mutantsDetected:detected.size,audit},null,2));
     console.log(`전체 통과: 300문제, ${count}개 실행, 독립 예제 ${checks.length}개`);
   } finally { await engine.stop();fs.rmSync(runtime,{recursive:true,force:true}); }
+}
+
+function withoutFinalOrder(sql) {
+  const index=sql.lastIndexOf(' ORDER BY ');
+  if (index<0||!hasFinalOrder(sql)||hasFinalOrder(sql.slice(0,index))) return null;
+  const limit=sql.slice(index).match(/ LIMIT .*$/);
+  return sql.slice(0,index)+(limit?limit[0]:'');
 }
 
 async function checkAnalysisPack(service,engine){

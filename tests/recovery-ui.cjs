@@ -1,6 +1,30 @@
 const {_electron:electron}=require('@playwright/test');
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const root=path.resolve(__dirname,'..');
+// 문제팩 손상과 내보내기 실패는 해당 기능만 실패하고 학습 기록을 잠그지 않는다.
+async function checkIsolatedFailures(){
+ const directory=fs.mkdtempSync(path.join(os.tmpdir(),'yoursql-isolated-ui-'));let app;
+ try{
+  fs.mkdirSync(path.join(directory,'problem-packs'));fs.writeFileSync(path.join(directory,'problem-packs','broken.json'),'{');
+  fs.writeFileSync(path.join(directory,'updates.json'),JSON.stringify({repository:''}));
+  // 제외된 팩의 예정 복습은 기록을 지우지 않고 목록에서만 뺀다.
+  fs.writeFileSync(path.join(directory,'learning.json'),JSON.stringify({days:{},records:{missing_query:{kind:'query',reviewCount:0,reviewTotal:3,reviewFailed:false,due:'2024-01-01'}}}));
+  app=await electron.launch({args:[root],env:{...process.env,SQL_PRACTICE_DATA_DIR:directory,YOURSQL_TEST_HIDDEN:process.platform==='darwin'?'1':'0'},timeout:60000});
+  const page=await app.firstWindow();await page.waitForFunction(()=>!document.getElementById('start-daily').disabled,null,{timeout:60000});
+  assert.match(await page.locator('#storage-notice').textContent(),/문제팩.*broken\.json/s);
+  assert.equal(await page.locator('#review-badge').textContent(),'0');
+  assert.equal((await page.evaluate(()=>window.practice.learning())).records.missing_query.due,'2024-01-01');
+  await page.waitForFunction(()=>document.getElementById('engine-dot').classList.contains('ready'),null,{timeout:90000});
+  const {logId}=await page.evaluate(()=>window.practice.submit({id:'level1_01',sql:'SELECT 1'}));
+  await app.evaluate(({dialog},filePath)=>{dialog.showSaveDialog=async()=>({canceled:false,filePath});},directory);
+  // 권한 오류를 운영체제와 관계없이 재현한다.
+  await app.evaluate(()=>{const fs=process.getBuiltinModule('node:fs'),write=fs.writeFileSync;fs.writeFileSync=(...args)=>{fs.writeFileSync=write;throw Object.assign(new Error('EACCES: permission denied'),{code:'EACCES'});};});
+  assert.match(await page.evaluate(id=>window.practice.exportLog(id).then(()=>'',e=>e.message),logId),/EACCES/);
+  assert.equal((await page.evaluate(()=>window.practice.storageState())).status,'ok');
+  assert.deepEqual(await page.evaluate(()=>window.practice.saveDraft({id:'level1_01',sql:'SELECT 2'})),{ok:true});
+ }finally{if(app)await app.close();fs.rmSync(directory,{recursive:true,force:true});}
+ console.log('손상된 문제팩 제외·내보내기 실패 후 학습 유지 PASS');
+}
 (async()=>{
  for(const name of ['learning.json','progress.json']){
   const directory=fs.mkdtempSync(path.join(os.tmpdir(),'yoursql-recovery-ui-')),file=path.join(directory,name);
@@ -26,5 +50,6 @@ const root=path.resolve(__dirname,'..');
    throw error;
   }finally{if(app)await app.close();fs.rmSync(directory,{recursive:true,force:true});}
  }
+ await checkIsolatedFailures();
  console.log('기록 손상 시 창 유지·변경 차단·폴더 안내·재시도·백업 복원·초안 보존 PASS');
 })().catch(e=>{console.error(e);process.exitCode=1;});

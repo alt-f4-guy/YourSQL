@@ -19,6 +19,49 @@ test('공개 결과 차이의 행 횟수와 순서는 실제 채점의 숫자 �
   assert.deepEqual([many.extra,many.actual.rowCount,many.actual.rows.length],[20,21,20]);
 });
 
+test('최종 ORDER BY만 정렬로 인정한다',()=>{
+  const {hasFinalOrder}=require('../lib/core.cjs');
+  for(const sql of ['SELECT a FROM t ORDER BY a','select a from t order /* 정렬 */\n by a;','(SELECT 1) UNION (SELECT 2) ORDER BY 1',"SELECT ')' FROM t ORDER BY 1",
+    "SELECT 'it''s (' FROM t -- (\n ORDER BY 1",'WITH q AS (SELECT 1) SELECT * FROM q ORDER BY 1'])assert.equal(hasFinalOrder(sql),true,sql);
+  for(const sql of ['SELECT a FROM t','SELECT ROW_NUMBER() OVER(ORDER BY a) FROM t','SELECT * FROM (SELECT a FROM t ORDER BY a) q',"SELECT 'ORDER BY a' FROM t",
+    'SELECT a FROM t -- ORDER BY a','SELECT a FROM t # ORDER BY a','SELECT a /* ORDER BY a */ FROM t','SELECT `ORDER BY` FROM t'])assert.equal(hasFinalOrder(sql),false,sql);
+});
+
+test('여러 행의 정렬 누락은 오답이고 한 행 결과에는 정렬을 요구하지 않는다',async()=>{
+  const {PracticeService}=require('../lib/service.cjs');
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'sql-order-'));
+  try{
+    let rows=[[1,'가'],[2,'나']];
+    const service=new PracticeService(path.join(__dirname,'../content'),dir,{async prepare(){},async query(){return {columns:['customer_id','name'],rows};}});
+    const submit=sql=>service.submit({id:'level1_01',sql});
+    const missing=await submit('SELECT customer_id,name FROM customers');
+    assert.equal(missing.status,'wrong');assert.match(missing.cases[0].message,/ORDER BY/);
+    assert.equal((await submit('SELECT customer_id,name FROM customers ORDER BY customer_id')).status,'correct');
+    rows=rows.slice(0,1);
+    assert.equal((await submit('SELECT customer_id,name FROM customers')).status,'correct');
+  }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});
+
+test('손상·중복 문제팩만 제외하고 같은 ID의 올바른 팩을 다시 가져온다',async()=>{
+  const {PracticeService}=require('../lib/service.cjs');
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'sql-bad-pack-')),packs=path.join(dir,'problem-packs');
+  try{
+    const source=path.join(__dirname,'../examples/seongsu-clothing-analysis.json'),pack=JSON.parse(fs.readFileSync(source,'utf8'));
+    fs.mkdirSync(packs);
+    fs.writeFileSync(path.join(packs,`${pack.id}.json`),'{');
+    fs.copyFileSync(path.join(__dirname,'../content/shop.json'),path.join(packs,'copy.json'));
+    const engine={async prepare(){},async query(){return {columns:pack.problems[0].columns,rows:[]};}};
+    const service=new PracticeService(path.join(__dirname,'../content'),dir,engine);
+    assert.equal(service.entries.length,300);
+    assert.deepEqual(service.packIssues.map(issue=>[issue.kind,path.basename(issue.file)]).sort(),[['pack','copy.json'],['pack',`${pack.id}.json`]].sort());
+    assert.equal((await service.importPack(source)).count,1);
+    assert.equal(service.entries.length,301);
+    assert.deepEqual(service.packIssues.map(issue=>path.basename(issue.file)),['copy.json']);
+    const preserved=fs.readdirSync(packs).find(name=>name.startsWith(`${pack.id}.json.excluded-`));
+    assert.equal(fs.readFileSync(path.join(packs,preserved),'utf8'),'{');
+  }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});
+
 test('숨은 실행 오류와 결과 값은 제출 응답 및 오답 기록에서 빠진다',async()=>{
   const {PracticeService}=require('../lib/service.cjs');
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'sql-hidden-results-'));

@@ -63,7 +63,7 @@ else {
     const storageState=()=>{
       const stores=[storageFailure,service?.store.storage,learning?.storage,reminderRuntime.reminders.storage].filter(Boolean);
       return {status:stores.some(s=>s.status==='blocked')?'blocked':stores.some(s=>s.status==='recovered')?'recovered':'ok',
-        issues:[...stores.flatMap(s=>s.issues),...(service?.store.logIssues||[])],directory};
+        issues:[...stores.flatMap(s=>s.issues),...(service?.store.logIssues||[]),...(service?.packIssues||[])],directory};
     };
     loadStores();
     const updater=new Updater(app,value=>{
@@ -77,7 +77,9 @@ else {
       const safe=['storageState','retryStorage','openStorageFolder','themes','updateState','checkUpdates','openUpdatePage','openMySQLPage','reminderState'];
       if(!safe.includes(name))assertAvailable(storageState());
       try{return await callback(arg);}catch(error){
-        if(['EACCES','ENOSPC','EPERM','EIO','EROFS','EINVALID'].includes(error.code)){
+        // 사용자가 고른 파일·테마·외부 페이지의 오류는 학습 기록 손상이 아니다.
+        const external=['exportLog','importPack','themes','deleteTheme','openThemeFolder','openStorageFolder','openUpdatePage','openMySQLPage'];
+        if(!external.includes(name)&&['EACCES','ENOSPC','EPERM','EIO','EROFS','EINVALID'].includes(error.code)){
           storageFailure={status:'blocked',issues:[{file:error.path||directory,code:error.code,message:error.message}]};
           window.webContents.send('practice:storageChanged',storageState());
         }

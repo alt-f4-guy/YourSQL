@@ -30,8 +30,9 @@ test('MySQL 미설치와 설치 후 시작 오류를 구분한다',async()=>{
   try{
     await assert.rejects(engine.start(),/실행 파일을 찾을 수 없습니다/);
     assert.equal(engine.missing,true);
+    // 실행 파일은 있지만 초기화에 실패한다. 남은 폴더는 다음 시도를 막지 않는다.
     candidates=[process.execPath];fs.mkdirSync(path.join(dir,'mysql-initializing'));
-    await assert.rejects(engine.start(),/이전 초기화/);
+    for(let i=0;i<2;i++)await assert.rejects(engine.start(),/Command failed/);
     assert.equal(engine.missing,false);
   }finally{await engine.stop();fs.rmSync(dir,{recursive:true,force:true});}
 });

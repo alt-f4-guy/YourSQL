@@ -11,7 +11,7 @@ problems: `{id,level,title,topic,description,tables:[테이블명],columns:[결�
 - `bootstrap()` → `{problems:[{id,level,title,topic,description,tables:[테이블정의+{rows:공개행}],columns,ordered,starter}], progress:{문제ID:{sql,solved,attempts,lastStatus}}, logs:[로그], engine:{ready:boolean,message:string}, dataPath:string}`
 - `saveDraft({id,sql})` → `{ok:true}`
 - `run({id,sql})` → `{status:'success'|'error',columns:[],rows:[],elapsedMs,error?:string}`
-- `submit({id,sql})` → `{status:'correct'|'wrong'|'error',passed,total,elapsedMs,cases:[{name,passed,message}],error?:string,logId?:string,progress:해당문제진행상태,comparison?}`. `comparison`은 공개 예제 실행이 끝났을 때 반환하는 기대·제출 결과 미리보기와 열·행·정렬 비교다. 오답 파일에는 기존 요약 형식만 저장한다.
+- `submit({id,sql})` → `{status:'correct'|'wrong'|'error',passed,total,elapsedMs,cases:[{name,passed,message}],error?:string,logId?:string,progress:해당문제진행상태,comparison?}`. `comparison`은 공개 예제 실행이 끝났을 때 반환하는 기대·제출 결과 미리보기와 열·행·정렬 비교다. 오답 파일에는 기존 요약 형식만 저장한다. `ordered` 문제의 기준 쿼리에 최종 ORDER BY가 있고 기대 결과가 두 행 이상이면, 제출 쿼리에도 최종 ORDER BY가 있어야 통과한다. 숨겨진 데이터는 파일과 다른 고정된 순서로 삽입하므로 파일의 행 순서에 의존하지 않는다.
 - `history()` → 로그 배열. 로그: `{id,problemId,title,level,sql,status,createdAt,result:{passed,total,cases,error?,elapsedMs}}`
 - `exportLog(id)` → `{canceled:boolean,path?:string}` (네이티브 저장 대화상자)
 - `importPack()` → `{canceled:boolean,count?:number,error?:string}` (네이티브 열기 대화상자)

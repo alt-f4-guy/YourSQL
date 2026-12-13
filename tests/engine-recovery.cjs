@@ -8,7 +8,15 @@ async function main(){
   const original=new Engine(directory),recovered=new Engine(directory);
   let recovering,timer;
   try{
+    // mysqld가 아닌 실행 파일로 초기화를 실패시킨 뒤 같은 폴더에서 재연결한다.
+    const configured=process.env.YOURSQL_MYSQLD;
+    process.env.YOURSQL_MYSQLD=process.execPath;
+    try{await assert.rejects(original.start());}
+    finally{if(configured===undefined)delete process.env.YOURSQL_MYSQLD;else process.env.YOURSQL_MYSQLD=configured;}
+    assert.equal(fs.existsSync(path.join(directory,'mysql-data')),false);
     await original.start();
+    assert.deepEqual(fs.readdirSync(directory).filter(name=>name.startsWith('mysql-initializing')),[]);
+    console.log('초기화 실패 뒤 재연결 확인');
     assert.deepEqual((await original.query("SELECT '연결 성공' AS value")).rows,[['연결 성공']]);
     recovering=recovered.start();
     await Promise.race([recovering,new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('기존 서버 복구가 5초 안에 끝나지 않았습니다.')),5000);})]);
