@@ -36,6 +36,11 @@ async function main(){
       if(kind==='due-first'){
         assert.equal(await page.locator('#review-badge').textContent(),'1');
         assert.equal(await page.locator('#start-daily').textContent(),'오늘의 학습 시작');
+        // 오늘 학습을 시작하기 전에도 홈에서 밀린 복습을 바로 시작할 수 있다.
+        assert.match(await page.locator('#home-review').textContent(),/복습 1문제.*빈칸 1/);
+        await page.locator('#home-start-review').click();
+        await page.waitForFunction(()=>document.getElementById('session-position').textContent.startsWith('복습'));
+        await page.locator('.learning-nav [data-mode="today"]').click();
         await page.locator('#start-daily').click();
         await page.locator('#daily-concept-dialog').waitFor({state:'visible'});
         console.log('복습 대기 중 당일 첫 학습: 버튼 문구·학습 시작 검사 통과');
@@ -50,7 +55,10 @@ async function main(){
       }
       await page.locator('#blank-input').fill(last.answer);await page.locator('#blank-check').click();
       await page.locator('#review-reminder-dialog').waitFor({state:'visible',timeout:5000});
-      if(kind==='due')assert.equal(await page.locator('#start-daily').textContent(),'복습 시작');
+      if(kind==='due'){
+        assert.equal(await page.locator('#start-daily').textContent(),'복습 시작');
+        assert.equal(await page.locator('#home-start-review').count(),0,'같은 복습 시작 버튼을 두 번 보이지 않는다');
+      }
       const copy=await page.locator('#review-reminder-copy').textContent();
       if(kind==='due')assert.match(copy,/오늘 복습할 문제 1개/);
       else if(kind==='upcoming')assert.ok(copy.includes(learning.after(1).replaceAll('-','.')));

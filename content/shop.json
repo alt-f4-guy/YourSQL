@@ -3144,7 +3144,7 @@
       "id": "level3_06",
       "level": 3,
       "title": "각 고객의 첫 결제일",
-      "topic": "집계 서브쿼리",
+      "topic": "LEFT JOIN과 MIN",
       "tables": [
         "customers",
         "orders"
@@ -3159,7 +3159,7 @@
       "solution": "SELECT c.customer_id,c.name,MIN(o.ordered_at) AS first_paid_at FROM customers c LEFT JOIN orders o ON o.customer_id=c.customer_id AND o.status='paid' GROUP BY c.customer_id,c.name ORDER BY c.customer_id",
       "explanation": "최초 날짜만 필요하면 정렬이나 윈도 함수보다 MIN 집계가 간단하다.",
       "hints": [
-        "핵심 개념: 집계 서브쿼리. 이 개념을 적용할 열과 결과의 행 단위를 먼저 확인하세요.",
+        "핵심 개념: LEFT JOIN과 MIN. 이 개념을 적용할 열과 결과의 행 단위를 먼저 확인하세요.",
         "최초 날짜만 필요하면 정렬이나 윈도 함수보다 MIN 집계가 간단하다.",
         "-- 주석으로 표시된 빈칸을 채우세요.\nSELECT c.customer_id, c.name, MIN(/* 주문일 */) AS first_paid_at FROM customers c LEFT JOIN orders o ON /* 고객과 결제 조건 */ GROUP BY c.customer_id, c.name ORDER BY c.customer_id;"
       ],

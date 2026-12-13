@@ -32,7 +32,7 @@ async function checkCarryoverAndComparison(directory){
     const start=page.getByRole('button',{name:'미완료 문제 이어 풀기'});
     await start.waitFor();
     assert.equal(await page.locator('#daily-progress').getAttribute('value'),'7');
-    assert.match(await page.locator('#daily-detail').textContent(),/오늘 총 0문제/);
+    assert.match(await page.locator('#daily-count').textContent(),/^1문제$/);
     await start.click();
     assert.equal(await page.locator('#editor').inputValue(),draft);
     const compare=page.locator('.grade-comparison');
@@ -56,8 +56,8 @@ async function checkCarryoverAndComparison(directory){
     await page.locator('#review-reminder-dialog').waitFor({state:'visible'});
     await page.locator('#review-reminder-dialog [data-close-dialog]').first().click();
     await page.locator('#query-return').click();
-    assert.match(await page.locator('#daily-detail').textContent(),/빈칸 6\/6 · 쿼리 2\/2 · 오늘 총 1문제/);
-    assert.match(await page.locator('#daily-goal-detail').textContent(),/오늘 목표 1사이클 달성/);
+    assert.match(await page.locator('#daily-detail').textContent(),/빈칸 6\/6 · 쿼리 2\/2/);
+    assert.match(await page.locator('#daily-goal-detail').textContent(),/오늘 목표 달성/);
     await app.evaluate(({dialog},file)=>{
       dialog.showOpenDialog=async()=>({canceled:false,filePaths:[file]});
     },path.join(root,'examples','seongsu-clothing-analysis.json'));
@@ -76,10 +76,19 @@ async function checkCarryoverAndComparison(directory){
     await rows.first().click();
     assert.equal(await page.locator('.learning-nav [aria-current]').getAttribute('data-mode'),'query');
     assert.equal(await page.locator('#next-daily-query').isVisible(),false);
+    // 풀이 기법을 알려 주는 주제는 맞힌 뒤에만 보인다.
+    assert.equal(await page.locator('#problem-topic').isVisible(),false);
     await page.locator('#solution').click();
     await page.locator('#solution-panel').waitFor({state:'visible'});
     await page.locator('#editor').fill((await page.evaluate(id=>window.practice.solution(id),freeId)).sql);
     await page.locator('#submit').click();
+    // 정답 뒤에는 결과 옆의 다음 문제가 유일한 주 버튼이고 통과한 테스트는 접혀 있다.
+    await page.locator('#output #next-daily-query.primary').waitFor({state:'visible'});
+    assert.equal(await page.locator('#problem-topic').isVisible(),true);
+    assert.equal(await page.locator('#submit').evaluate(e=>e.classList.contains('primary')),false);
+    assert.equal(await page.locator('#grade-panel .case').first().isVisible(),false);
+    await page.locator('#editor').press('End');await page.keyboard.type(' ');
+    assert.equal(await page.locator('#submit').evaluate(e=>e.classList.contains('primary')),true);
     await page.locator('#next-daily-query').click();
     await page.waitForFunction(title=>document.getElementById('problem-title').textContent===title,followingTitle);
     // 풀이 상태로 목록을 거르고, 오답만 보는 중에는 푼 뒤 다음 오답으로 이동한다.
@@ -93,6 +102,8 @@ async function checkCarryoverAndComparison(directory){
       await page.waitForFunction(()=>!document.getElementById('submit').disabled);
     }
     await page.locator('#query-back').click();
+    assert.notEqual(await rows.first().locator('xpath=ancestor::tr/td[4]').textContent(),'—');
+    assert.equal(await rows.nth(1).locator('xpath=ancestor::tr/td[4]').textContent(),'—');
     for(const [name,count] of [['wrong',2],['done',1],['new',57],['all',60]]){
       await status(name).click();
       assert.equal(await rows.count(),count,name);
@@ -183,7 +194,12 @@ async function main(){
     assert.equal(await page.locator('#concept-units .unit-card').count(),40);
     assert.equal(await page.locator('#concept-units .curriculum-heading').count(),5);
     assert.match(await page.locator('#concept-units .unit-card').first().textContent(),/시작 전/);
+    // 처음 여는 단원은 빈칸보다 개념을 먼저 보여 준다.
     await page.locator('#concept-units .unit-card').last().click();
+    await page.locator('#daily-concept-dialog').waitFor({state:'visible'});
+    assert.equal(await page.locator('#lesson-screen').isVisible(),false);
+    assert.equal(await page.locator('#daily-concept-copy').textContent(),require('../content/lessons.cjs').at(-1).concept);
+    await page.locator('#begin-blanks').click();
     assert.ok(await page.locator('#lesson-tables .schema-column').count()>0);
     assert.ok(await page.locator('#lesson-tables table').count()>0);
     assert.match(await page.locator('#session-position').textContent(),/1 \/ 6/);
@@ -198,7 +214,7 @@ async function main(){
     assert.match(await page.locator('#daily-goal-status').textContent(),/1 이상의 정수/);
     assert.equal((await page.evaluate(()=>window.practice.learning())).settings.dailyCycles,1);
     await page.locator('#daily-goal-cycles').fill('1');await page.locator('#save-daily-goal').click();
-    assert.match(await page.locator('#daily-goal-summary').textContent(),/1사이클 · 빈칸 6개 \+ 쿼리 2개 · 총 8문제/);
+    assert.match(await page.locator('#daily-goal-summary').textContent(),/1세트 · 빈칸 6개 \+ 쿼리 2개 · 총 8문제/);
     await page.locator('#theme-select').selectOption('macos-dark');
     await page.screenshot({path:path.join(root,'artifacts','0.0.2-settings-dark.png')});
     await page.locator('#theme-select').selectOption('macos-light');
@@ -244,6 +260,13 @@ async function main(){
     assert.equal(await page.locator('#editor').isVisible(),true);
     assert.match(await page.locator('#solution-sql').textContent(),/^SELECT[\s\S]+\nFROM /);
     assert.ok(await page.locator('#solution-sql .sql-keyword').count()>1);
+    // 힌트는 문제와 편집기를 가리지 않고 한 단계씩 열리며, 다른 탭을 다녀와도 남는다.
+    await page.locator('#hint').click();
+    assert.equal(await page.locator('dialog[open]').count(),0);
+    assert.equal(await page.locator('#hint-list .hint-step').count(),1);
+    await page.locator('#next-hint').click();
+    await page.locator('#result-tab').click();await page.locator('#hint-tab').click();
+    assert.equal(await page.locator('#hint-list .hint-step').count(),2);
     // 리셋은 알림의 실행 취소로 되돌릴 수 있어야 한다.
     await page.locator('#reset-sql').click();
     assert.notEqual(await page.locator('#editor').inputValue(),'SELECT 321 AS saved_draft');
@@ -371,10 +394,9 @@ async function main(){
     assert.equal(await page.locator('#review-badge.overdue').count(),1);
     // 학습 기록에서 오답을 열어 복원하면 풀이 화면으로 옮기고, 복원은 취소할 수 있다.
     await page.locator('.learning-nav [data-mode="activity"]').click();
-    await page.locator('#activity-study').click();
     await page.locator('#study-summary .study-card').first().waitFor();
     assert.doesNotMatch(await page.locator('#study-today').textContent(),/완료/);
-    await page.locator('#study-dialog [data-close-dialog]').click();
+    assert.equal(await page.locator('#study-summary .study-card').count(),4);
     await page.locator('#activity-history').click();
     const restoring=page.locator('#history-list .history-item').filter({hasText:reviewQueries[0].title}).first();
     assert.match(await restoring.textContent(),/\d{4}\.\d{2}\.\d{2} \d{2}:\d{2}/);
@@ -399,6 +421,9 @@ async function main(){
     assert.equal(blankReview.reviewCount,1);assert.equal(blankReview.reviewTotal,4);
     assert.equal(blankReview.due,tomorrow);
     await page.locator('#review-list .review-item').filter({hasText:reviewQueries[0].title}).getByRole('button',{name:'다시 풀기'}).click();
+    // 나가는 길은 들어온 복습 목록 하나만 보인다.
+    assert.equal(await page.locator('#query-back').textContent(),'← 복습 목록');
+    assert.equal(await page.locator('#query-return').isVisible(),false);
     // 다른 복습 문제를 열고 돌아오거나 앱을 재시작해도 진행 중인 초안을 복원한다.
     await page.locator('#editor').fill('SELECT 123 AS review_draft');
     await page.locator('.learning-nav [data-mode="review"]').click();
@@ -412,7 +437,8 @@ async function main(){
     await page.locator('#review-list .review-item').filter({hasText:reviewQueries[0].title}).getByRole('button',{name:'다시 풀기'}).click();
     assert.equal(await page.locator('#editor').inputValue(),'SELECT 123 AS review_draft');
     for(const [index,query] of reviewQueries.entries()){
-      assert.equal(await page.locator('#editor-problem-label').textContent(),query.title);
+      assert.equal(await page.locator('#problem-title').textContent(),query.title);
+      assert.equal(await page.locator('#problem-topic').isVisible(),false);
       assert.equal(await page.locator('.learning-nav [aria-current]').getAttribute('data-mode'),'review');
       if(index===0){
         await page.locator('#editor').fill('SELECT FROM');await page.locator('#submit').click();
@@ -436,7 +462,7 @@ async function main(){
       await page.locator('#editor').focus();
       if(index===0)await page.locator('#editor').evaluate(el=>el.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',ctrlKey:true,altKey:true,bubbles:true})));
       else await page.keyboard.press(process.platform==='darwin'?'Meta+Alt+Enter':'Control+Alt+Enter');
-      if(index+1<reviewQueries.length)await page.waitForFunction(title=>document.getElementById('editor-problem-label').textContent===title,reviewQueries[index+1].title);
+      if(index+1<reviewQueries.length)await page.waitForFunction(title=>document.getElementById('problem-title').textContent===title,reviewQueries[index+1].title);
       else await page.locator('#review-screen').waitFor({state:'visible'});
     }
     await app.close();
@@ -454,7 +480,8 @@ async function main(){
     // 완료 버튼 옆에서 두 사이클을 더 풀고 중간 재시작·누적 달력을 확인한다.
     await page.locator('#open-settings').click();
     await page.locator('#daily-goal-cycles').fill('3');await page.locator('#save-daily-goal').click();
-    assert.match(await page.locator('#daily-goal-detail').textContent(),/오늘 목표까지 2사이클 남음/);
+    assert.match(await page.locator('#daily-goal-detail').textContent(),/목표 3세트 중 1세트 완료/);
+    assert.equal(await page.locator('#daily-count').textContent(),'16문제');
     await page.locator('[aria-label="설정 닫기"]').click();
     const answers=new Map(require('../content/lessons.cjs').flatMap(u=>u.cards).map(c=>[c.id,c.answer]));
     for(let cycle=2;cycle<=3;cycle++){
@@ -473,7 +500,8 @@ async function main(){
           assert.equal(await page.locator('#start-extra').isVisible(),false);
           assert.match(await page.locator('#calendar-detail').textContent(),/9문제 완료/);
           assert.equal(await page.locator(`[data-date="${today}"]`).getAttribute('data-status'),'partial');
-          assert.match(await page.locator('#daily-goal-detail').textContent(),/오늘 목표까지 2사이클 남음/);
+          assert.match(await page.locator('#daily-goal-detail').textContent(),/목표 3세트 중 1세트 완료/);
+          assert.equal(await page.locator('#daily-count').textContent(),'15문제');
           await page.locator('#start-daily').click();
           await page.locator('#begin-blanks').click();
         }else await page.locator('#next-blank').click();
@@ -495,10 +523,11 @@ async function main(){
     // 개념 목록에서 직접 푼 문제도 진도 막대와 일별 누적에 즉시 반영한다.
     await page.locator('.learning-nav [data-mode="concept"]').click();
     assert.equal(await page.locator('#concept-progress-bar').getAttribute('value'),'18');
-    await page.locator('#concept-units .unit-card').last().click();
+    await page.locator('#concept-units .unit-card').last().click();await page.locator('#begin-blanks').click();
     const freeCard=require('../content/lessons.cjs').at(-1).cards[0];
     // 긴 SQL은 여러 줄로 보이고, 스크롤해도 지시문과 버튼은 화면 안에 남는다.
     assert.ok((await page.locator('#blank-code').textContent()).includes('\n'));
+    assert.ok(await page.locator('#blank-code .sql-keyword').count()>1);
     for(const top of [0,200]){
       await page.locator('#learning-screen').evaluate((e,top)=>{e.scrollTop=top;},top);
       for(const id of ['lesson-prompt','blank-check'])assert.ok(await page.locator(`#${id}`).evaluate(e=>{const a=e.getBoundingClientRect(),b=document.getElementById('learning-screen').getBoundingClientRect();return a.top>=b.top-1&&a.bottom<=b.bottom+1;}),id);
@@ -511,6 +540,22 @@ async function main(){
     assert.equal(await page.locator('#concept-units .unit-card').last().locator('progress').getAttribute('value'),'1');
     assert.match(await page.locator('#calendar-detail').textContent(),/25문제 완료/);
     await page.screenshot({path:path.join(root,'artifacts','concept-progress.png')});
+    // 풀던 단원은 개념을 다시 띄우지 않고 첫 미완료 문제부터 잇는다.
+    await page.locator('#concept-units .unit-card').last().click();
+    assert.match(await page.locator('#session-position').textContent(),/2 \/ 6/);
+    assert.equal(await page.locator('#daily-concept-dialog').isVisible(),false);
+    // 입력칸은 긴 답도 잘리지 않게 늘어나고 코드 상자를 넘지 않는다.
+    const blank=page.locator('#blank-input'),longest=require('../content/lessons.cjs').flatMap(u=>u.cards).map(c=>c.answer).sort((a,b)=>b.length-a.length)[0];
+    assert.equal(await blank.evaluate(e=>Math.round(e.getBoundingClientRect().width)),180);
+    await blank.fill(longest);
+    assert.ok(await blank.evaluate(e=>e.scrollWidth<=e.clientWidth+1));
+    assert.ok(await page.locator('#blank-code').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
+    await blank.fill('');
+    // 다 푼 단원은 처음부터 다시 풀 수 있다.
+    await page.locator('#leave-lesson').click();
+    await page.locator('#concept-units .unit-card').first().click();
+    assert.match(await page.locator('#session-position').textContent(),/1 \/ 6/);
+    await page.locator('#leave-lesson').click();
     // 연결 중에는 재연결을 숨기고, 서버가 도중에 종료되면 다시 표시해 복구할 수 있어야 한다.
     await page.waitForFunction(()=>document.getElementById('engine-text').textContent.includes('로컬 전용'),null,{timeout:60000});
     assert.equal(await page.locator('#retry-engine').isVisible(),false);

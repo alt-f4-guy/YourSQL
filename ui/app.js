@@ -50,7 +50,9 @@
   function updateActions() { const enabled = Boolean(state.current && state.engineReady && !state.busy && !state.storageBlocked); el.editor.disabled = !state.current || state.storageBlocked; el.run.disabled = !enabled; el.submit.disabled = !enabled; el.solution.disabled = !state.current || state.busy; el.retry.disabled = state.busy; $('import-pack').disabled = state.busy; $('hint').disabled = !state.current || !state.current.hints || state.busy; $('end-review').disabled = state.busy; $('reset-sql').disabled = !state.current || state.busy; }
   // 입력·문제 전환·초안/오답 복원·리셋이 같은 표시 갱신 경로를 사용한다.
   function syncHighlightScroll() { $('sql-highlight').style.width = `${el.editor.clientWidth}px`; $('sql-highlight').style.height = `${el.editor.clientHeight}px`; $('sql-highlight').scrollTop = el.editor.scrollTop; $('sql-highlight').scrollLeft = el.editor.scrollLeft; }
-  function syncLines() { highlightSQL($('sql-highlight'), el.editor.value); syncHighlightScroll(); const count = Math.max(1, el.editor.value.split('\n').length); el.lines.textContent = Array.from({ length: count }, (_, i) => i + 1).join('\n'); el.lines.scrollTop = el.editor.scrollTop; }
+  // 정답 직후에는 다음 문제를, 다시 고치기 시작하면 제출을 주 버튼으로 보여 준다.
+  function setSolvedAction(solved) { $('next-daily-query').classList.toggle('primary', solved); el.submit.classList.toggle('primary', !solved); }
+  function syncLines() { setSolvedAction(false); highlightSQL($('sql-highlight'), el.editor.value); syncHighlightScroll(); const count = Math.max(1, el.editor.value.split('\n').length); el.lines.textContent = Array.from({ length: count }, (_, i) => i + 1).join('\n'); el.lines.scrollTop = el.editor.scrollTop; }
   function progressFor(id) { return state.progress[id] || { sql: '', solved: false, attempts: 0, lastStatus: '' }; }
 
   function renderList() {
@@ -76,7 +78,7 @@
       shown.forEach(p => {
         const button = node('button', `problem-item${state.current?.id === p.id ? ' selected' : ''}`); button.type = 'button'; button.role = 'option'; button.setAttribute('aria-selected', String(state.current?.id === p.id)); button.dataset.id = p.id; button.tabIndex = state.current?.id === p.id ? 0 : -1;
         button.append(node('span', 'number', String(all.indexOf(p) + 1).padStart(2, '0')));
-        const copy = node('span'); copy.append(node('strong', '', p.title), node('small', '', p.topic)); button.append(copy);
+        const copy = node('span'); copy.append(node('strong', '', p.title), node('small', '', progressFor(p.id).solved ? p.topic : '')); button.append(copy);
         button.append(node('span', `solve-dot${progressFor(p.id).solved ? ' solved' : ''}`)); group.append(button);
       }); el.list.append(group);
     });
@@ -93,9 +95,10 @@
 
   function renderProblem(p) {
     $('empty-state').hidden = true; $('problem-view').hidden = false;
-    $('problem-level').textContent = `${p.level}단계 · ${levels[p.level-1].name}`; $('problem-level').dataset.level = p.level; $('problem-topic').textContent = p.topic; $('problem-title').textContent = p.title; $('problem-description').textContent = p.description;
-    const prog = progressFor(p.id), pill = $('problem-state'); pill.textContent = prog.solved ? '완료' : prog.attempts ? `${prog.attempts}회 시도` : '미완료'; pill.className = `state-pill${prog.solved ? ' solved' : ''}`;
-    $('editor-problem-label').textContent = p.title;
+    $('problem-level').textContent = `${p.level}단계 · ${levels[p.level-1].name}`; $('problem-level').dataset.level = p.level; $('problem-title').textContent = p.title; $('problem-description').textContent = p.description;
+    const prog = progressFor(p.id), pill = $('problem-state');
+    // 주제는 풀이 기법을 알려 주므로 맞힌 뒤에만 보이고, 복습 중에는 다시 숨긴다.
+    $('problem-topic').textContent = p.topic; $('problem-topic').hidden = !prog.solved || state.reviewId === p.id; pill.textContent = prog.solved ? '완료' : prog.attempts ? `${prog.attempts}회 시도` : '미완료'; pill.className = `state-pill${prog.solved ? ' solved' : ''}`;
     renderTables(p.tables, $('schema-list'), $('sample-tables'));
   }
 
@@ -123,7 +126,7 @@
     if (state.current && !await saveDraft(state.current.id, el.editor.value)) return false;
     const p = state.problems.find(item => item.id === id); if (!p) return false;
     state.current = p; state.reviewId = review ? id : null; state.reviewDue=reviewDue; $('review-banner').hidden = !review; if (review) state.hintCounts[id] = 0; renderProblem(p); el.editor.value = review ? state.progress[id]?.reviewDue===reviewDue?state.progress[id]?.reviewSql??'':'' : state.progress[id]?.sql ?? p.starter ?? ''; syncLines(); renderList(); updateActions();
-    clear(el.result); el.result.append(node('div', 'output-empty', '쿼리를 실행하면 결과가 여기에 표시됩니다.')); clear(el.grade); el.grade.append(node('div', 'output-empty', 'SQL을 제출하면 채점 결과가 여기에 표시됩니다.')); el.summary.textContent = ''; hideSolution(); switchTab('result'); el.editor.focus();
+    clear(el.result); el.result.append(node('div', 'output-empty', '쿼리를 실행하면 결과가 여기에 표시됩니다.')); clear(el.grade); el.grade.append(node('div', 'output-empty', 'SQL을 제출하면 채점 결과가 여기에 표시됩니다.')); el.summary.textContent = ''; hideSolution(); $('hint-tab').hidden = true; clear($('hint-list')); switchTab('result'); el.editor.focus();
     return true;
   }
 
@@ -139,7 +142,7 @@
   }
 
   function switchTab(tab) {
-    for (const name of ['result','grade','solution']) {
+    for (const name of ['result','grade','hint','solution']) {
       const active = name === tab; $(`${name}-tab`).classList.toggle('active', active); $(`${name}-tab`).setAttribute('aria-selected', String(active)); $(`${name}-panel`).hidden = !active;
     }
   }
@@ -198,7 +201,7 @@
   }
 
   function renderGrade(data) {
-    clear(el.grade); const correct = data.status === 'correct'; const message = correct ? `정답입니다 · ${data.passed}/${data.total} 통과` : data.status === 'wrong' ? `오답입니다 · ${data.passed}/${data.total} 통과` : data.error || '채점 중 오류가 발생했습니다.';
+    clear(el.grade); const correct = data.status === 'correct'; setSolvedAction(correct); const message = correct ? `정답입니다 · ${data.passed}/${data.total} 통과` : data.status === 'wrong' ? `오답입니다 · ${data.passed}/${data.total} 통과` : data.error || '채점 중 오류가 발생했습니다.';
     el.grade.append(node('div', `result-banner${correct ? '' : ` ${data.status}`}`, message));
     const cases=node('div','cases');
     for (const c of data.cases||[]) {
@@ -208,7 +211,9 @@
     }
     if (data.comparison&&data.comparison.kind!=='equal') el.grade.append(renderComparison(data.comparison),cases);
     else {
-      el.grade.append(cases);
+      // 모두 통과했으면 같은 결과를 반복하지 않고 한 줄로 접는다.
+      if (correct) { const details=node('details','case-details'); details.append(node('summary','',`테스트 ${data.total}개 결과 보기`),cases); el.grade.append(details); }
+      else el.grade.append(cases);
       if (data.comparison) el.grade.append(renderComparison(data.comparison));
     }
     el.summary.textContent = data.total ? `${data.passed}/${data.total} 통과` : '채점 오류'; switchTab('grade');
@@ -251,25 +256,15 @@
     $('next-hint').disabled = count + 1 === p.hints.length;
     $('next-hint').textContent = count + 1 === p.hints.length ? '모든 힌트를 확인했습니다' : `${count + 2}단계 힌트 보기`;
   }
+  // 힌트도 해설처럼 편집기 아래에 두어 문제와 작성한 SQL을 보면서 읽는다.
   $('hint').addEventListener('click', () => {
     const p = state.current; if (!p?.hints) return;
-    $('hint-title').textContent = p.title; clear($('hint-list'));
+    clear($('hint-list'));
     const count = Math.max(1, state.hintCounts[p.id] || 0); state.hintCounts[p.id] = 0;
     for (let i = 0; i < count; i++) revealHint();
-    $('hint-dialog').showModal();
+    $('hint-tab').hidden = false; switchTab('hint');
   });
   $('next-hint').addEventListener('click', revealHint);
-  $('open-study').addEventListener('click', async () => {
-    clear($('study-summary')); $('study-today').textContent = '기록을 불러오는 중입니다.'; $('study-dates').textContent = ''; $('study-dialog').showModal();
-    try {
-      const data = await api.study();
-      for (const [label, value] of [['현재 연속', data.current], ['최장 연속', data.longest], ['전체 학습일', data.total]]) {
-        const card = node('div', 'study-card'); card.append(node('span', '', label), node('strong', '', `${value}일`)); $('study-summary').append(card);
-      }
-      $('study-today').textContent = data.today ? '오늘도 문제를 제출해 연속 학습일에 포함됐어요.' : '오늘 문제를 제출하면 연속 학습일에 포함돼요.';
-      $('study-dates').textContent = data.dates.map(formatDate).reverse().join(' · ') || '아직 제출한 날짜가 없습니다.';
-    } catch (e) { $('study-today').textContent = e.message || '기록을 불러오지 못했습니다.'; }
-  });
 
   function enableResize(handle, axis, target, cssVar, min, max) {
     handle.addEventListener('pointerdown', e => { handle.setPointerCapture(e.pointerId); const start = axis === 'x' ? e.clientX : e.clientY, initial = axis === 'x' ? target.getBoundingClientRect().width : target.getBoundingClientRect().height; const move = ev => { const delta = (axis === 'x' ? ev.clientX : ev.clientY) - start; document.documentElement.style.setProperty(cssVar, `${Math.min(max(), Math.max(min, initial + delta))}px`); }; const up = () => { handle.removeEventListener('pointermove', move); handle.removeEventListener('pointerup', up); }; handle.addEventListener('pointermove', move); handle.addEventListener('pointerup', up); });
@@ -349,7 +344,7 @@
       replaceSQL(previous); await saveDraft();
     } });
   }
-  el.run.addEventListener('click', () => execute('run')); el.submit.addEventListener('click', () => execute('submit')); el.resultTab.addEventListener('click', () => switchTab('result')); el.gradeTab.addEventListener('click', () => switchTab('grade')); $('solution-tab').addEventListener('click', () => switchTab('solution')); $('open-history').addEventListener('click', showHistory);
+  el.run.addEventListener('click', () => execute('run')); el.submit.addEventListener('click', () => execute('submit')); el.resultTab.addEventListener('click', () => switchTab('result')); el.gradeTab.addEventListener('click', () => switchTab('grade')); $('hint-tab').addEventListener('click', () => switchTab('hint')); $('solution-tab').addEventListener('click', () => switchTab('solution')); $('open-history').addEventListener('click', showHistory);
   document.querySelectorAll('[data-close-dialog]').forEach(b => b.addEventListener('click', () => b.closest('dialog').close()));
   el.solution.addEventListener('click', showSolution);
   $('import-pack').addEventListener('click', async () => { if (!api) return toast('앱 연결이 필요합니다.', true); if (state.busy) return; state.busy = true; updateActions(); try { if (!await saveDraft()) return; const r = await api.importPack(); if (!r.canceled) { toast(`${r.count || 0}개 문제를 가져왔습니다.`); await bootstrap(); } else if (r.error) toast(r.error, true); } catch (e) { toast(e.message || '문제팩을 가져오지 못했습니다.', true); } finally { state.busy = false; updateActions(); } });
