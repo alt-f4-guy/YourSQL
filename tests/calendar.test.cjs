@@ -1,7 +1,7 @@
 // 월 길이·윤년·연말 경계 및 일부 완료를 달성으로 오인하는 회귀를 검사한다.
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {calendarMonth}=require('../ui/calendar.js');
+const {calendarMonth,formatDate,formatDateTime,daysBetween}=require('../ui/calendar.js');
 test('윤년 달력과 과거·미래·목표 완료 상태',()=>{
   const history={'2024-02-28':{blankCount:3,queryDone:false,complete:false},'2024-02-29':{blankCount:3,queryDone:true,complete:true}};
   const month=calendarMonth(2024,1,'2024-02-29',history);
@@ -38,4 +38,12 @@ test('월별 달성 집계에서 인접한 달과 미래 날짜를 제외한다'
   assert.equal(month.days[1].status,'future');
   assert.equal(month.completed,1);
   assert.equal(calendarMonth(2026,-1,'2026-01-01',history).days.at(-1).date,'2025-12-31');
+});
+
+test('화면 날짜 형식과 밀린 날수를 월·일광절약시간 경계에서 계산한다',()=>{
+  assert.equal(formatDate('2026-03-01'),'2026.03.01');
+  assert.equal(formatDateTime(new Date(2026,0,2,3,4)),'2026.01.02 03:04');
+  assert.equal(daysBetween('2028-02-28','2028-03-01'),2);
+  assert.equal(daysBetween('2026-03-07','2026-03-09'),2);
+  assert.equal(daysBetween('2026-12-13','2026-12-13'),0);
 });

@@ -15,13 +15,19 @@
   const problem=id=>workspace?.problems.find(p=>p.id===id);
   const title=id=>allCards().find(c=>c.id===id)?.title||problem(id)?.title||id;
   // 불러오지 못한 문제팩의 복습은 기록을 유지하되 열 수 없는 동안 목록에서 제외한다.
-  const reviews=()=>data.due.filter(item=>item.kind==='blank'||!workspace||problem(item.id));
+  // 오래 밀린 문제부터 목록과 풀이 순서를 같게 정한다.
+  const reviews=()=>data.due.filter(item=>item.kind==='blank'||!workspace||problem(item.id)).sort((a,b)=>a.due.localeCompare(b.due));
+  const overdueDays=item=>Math.max(0,daysBetween(item.due,data.today.date));
   // 당일 복습 없음과 학습 기록 없음을 구분한다.
-  const reviewEmpty=()=>{const next=Object.values(data.records).filter(r=>r.kind&&r.due>data.today.date).map(r=>r.due).sort()[0];return next?`오늘 복습할 문제는 없어요. 다음 복습: ${next.replaceAll('-','.')}`:'예정된 복습이 없어요. 틀렸거나 정답을 보고 푼 문제만 복습에 등록됩니다.';};
-  const reviewDetail=item=>`${item.reviewCount}/${item.reviewTotal}회 완료 · 복습일 ${item.due}${item.reviewFailed?' · 정답으로 마무리하면 다음 날 다시 복습':''}`;
+  const reviewEmpty=()=>{const next=Object.values(data.records).filter(r=>r.kind&&r.due>data.today.date).map(r=>r.due).sort()[0];return next?`오늘 복습할 문제는 없어요. 다음 복습: ${formatDate(next)}`:'예정된 복습이 없어요. 틀렸거나 정답을 보고 푼 문제만 복습에 등록됩니다.';};
+  function reviewDetail(item,tag){
+    const days=overdueDays(item),detail=node(tag),date=days?`${days}일 밀림`:item.due===data.today.date?'오늘 복습':`${formatDate(item.due)} 예정`;
+    detail.append(`${item.kind==='blank'?'빈칸':'쿼리'} · `,node('span',date,days?'overdue':undefined),` · ${item.reviewTotal}회 중 ${item.reviewCount}회 복습함${item.reviewFailed?' · 정답으로 마무리하면 다음 날 다시 복습':''}`);
+    return detail;
+  }
   const reviewNotice=id=>{
     const r=data.records[id];if(!r?.due)return '';
-    const date=r.due.replaceAll('-','.');
+    const date=formatDate(r.due);
     return !r.reviewCount&&!r.reviewFailed?`복습에 등록되었습니다. 첫 복습: ${date} · 기본 ${r.reviewTotal}회`:`복습 일정: ${date} · 총 ${r.reviewTotal}회${r.reviewFailed?' · 1회 추가됨. 정답으로 마무리하면 다음 날 다시 복습합니다.':''}`;
   };
   const dailyGoal=()=>data.dailyGoal||{cycles:data.today.goalCycles||data.settings?.dailyCycles||1,blankCount:(data.today.goalCycles||1)*6,queryCount:(data.today.goalCycles||1)*2,total:(data.today.goalCycles||1)*8};
@@ -51,10 +57,10 @@
     const carried=(t.carriedBlanks?.length||0)+(t.carriedQueries?.length||0);
     if(lastDailyState?.date===t.date&&!lastDailyState.complete&&goalComplete)reminderPending=t.date;
     lastDailyState={date:t.date,complete:goalComplete};
-    $('today-date').textContent=`${t.date.replaceAll('-','.')} · 오늘의 루틴`;
+    $('today-date').textContent=`${formatDate(t.date)} · 오늘의 루틴`;
     $('daily-cycle').textContent=courseComplete&&!t.blanks.length?'새로 배정할 사이클 없음':`${cycleNumber}번째 사이클 · 빈칸 6 + 쿼리 2`;
     $('completed-days').textContent=`하루 목표 달성 ${data.completedDays}일`;
-    $('daily-goal-detail').textContent=extraCycles?`오늘 목표 ${goalProgress} / ${goalCycles}사이클 달성 · 추가 ${extraCycles}사이클 완료`:`오늘 목표 ${goalProgress} / ${goalCycles}사이클 ${goalComplete?'달성':'완료'}`;
+    $('daily-goal-detail').textContent=goalComplete?`오늘 목표 ${goalCycles}사이클 달성${extraCycles?` · 추가 ${extraCycles}사이클 완료`:''}`:`오늘 목표까지 ${goalCycles-goalProgress}사이클 남음`;
     $('daily-title').textContent=courseComplete?'전체 과정을 완료했어요':goalComplete?'오늘의 목표를 모두 마쳤어요!':currentComplete?'사이클을 마쳤어요':data.units.find(u=>u.id===t.unit||u.queries.includes(t.queries[0]))?.title||'오늘의 SQL 연습';
     $('daily-copy').textContent=courseComplete?'모든 단원의 빈칸과 필수 쿼리를 마쳤어요. 복습과 단원별 다시 풀기로 기억을 다져 보세요.':goalComplete?(due.length?`오늘 복습할 문제 ${due.length}개가 있어요.`:'오늘 목표를 달성했어요. 복습하거나 추가 학습을 이어서 해 보세요.'):currentComplete?'이 사이클을 마쳤어요. 다음 사이클을 시작하면 오늘 목표에 계속 반영됩니다.':carried?`이 단원에서 남은 ${8-total}문제를 이어서 풀 수 있어요.`:'빈칸 여섯 문제, 쿼리 두 문제. 오늘도 차근차근 쌓아가요.';
     $('daily-count').replaceChildren(node('span',String(total)),node('span','/ 8'));
@@ -64,7 +70,8 @@
     $('start-extra').hidden=!currentComplete||!data.hasMore;$('start-extra').disabled=!workspace||!data.hasMore;
     $('start-extra').classList.toggle('secondary',due.length>0);
     $('start-extra').textContent=completedCycles<goalCycles?'다음 사이클 시작':'추가 학습하기';
-    $('review-badge').textContent=due.length;
+    const overdue=due.filter(item=>overdueDays(item)).length;
+    $('review-badge').textContent=due.length;$('review-badge').classList.toggle('overdue',overdue>0);$('review-badge').title=overdue?`밀린 복습 ${overdue}문제`:'';
     renderGoalSettings();
     renderHome(t,due);
     renderQueryMission();
@@ -74,18 +81,21 @@
     $('concept-progress-summary').textContent=`빈칸 진도 ${Math.round(passed/cards.length*100)}%`;
     $('concept-progress-bar').max=cards.length;$('concept-progress-bar').value=passed;
     $('concept-progress-detail').textContent=`${cards.length}문제 중 ${passed}문제 완료 · ${data.units.length}단원 중 ${finished}단원 완료`;
-    for(const target of ['concept-units']){
-      $(target).replaceChildren();
-      data.units.forEach((unit,index)=>{
-        if(index===0||data.units[index-1].level!==unit.level){const heading=node('h3',`${unit.level}단계 · ${workspace?.levels[unit.level-1]?.name||'개념 과정'}`,'curriculum-heading');$(target).append(heading);}
-        const count=unit.cards.filter(c=>data.records[c.id]?.passed).length;
-        const b=node('button',undefined,'unit-card');b.type='button';b.append(node('span',String(index+1).padStart(2,'0'),'unit-number'));
-        const needsReview=due.some(item=>unit.cards.some(c=>c.id===item.id));
-        const state=count===unit.cards.length?'완료':count?'진행 중':'시작 전';
-        const copy=node('span');copy.append(node('strong',unit.title),node('small',`${unit.cards.length}문제 중 ${count}문제 완료 · ${Math.round(count/unit.cards.length*100)}% · ${state}${needsReview?' · 복습 필요':''} · 기본 + 변형`));const bar=node('progress');bar.max=unit.cards.length;bar.value=count;bar.setAttribute('aria-label',`${unit.title} 완료율`);copy.className='unit-copy';copy.append(bar);b.append(copy,node('span',count===unit.cards.length?'✓ 완료 · 다시 풀기':'단원 열기 →','unit-state'));
-        b.addEventListener('click',safely(()=>startSession(unit.cards.map(c=>c.id),'practice')));$(target).append(b);
-      });
-    }
+    $('concept-units').replaceChildren();
+    data.units.forEach((unit,index)=>{
+      if(index===0||data.units[index-1].level!==unit.level){const heading=node('h3',`${unit.level}단계 · ${workspace?.levels[unit.level-1]?.name||'개념 과정'}`,'curriculum-heading');$('concept-units').append(heading);}
+      const count=unit.cards.filter(c=>data.records[c.id]?.passed).length;
+      const b=node('button',undefined,'unit-card');b.type='button';b.append(node('span',String(index+1).padStart(2,'0'),'unit-number'));
+      const needsReview=due.some(item=>unit.cards.some(c=>c.id===item.id));
+      // 단원마다 다른 정보만 보이도록 막대와 개수는 풀고 있는 단원에만 둔다.
+      const copy=node('span',undefined,'unit-copy');copy.append(node('strong',unit.title));if(needsReview)copy.append(node('span','복습 필요','unit-review'));
+      const state=node('span',undefined,'unit-state');
+      if(count===unit.cards.length){state.textContent='✓ 완료';state.classList.add('done');}
+      else if(count){const bar=node('progress');bar.max=unit.cards.length;bar.value=count;bar.setAttribute('aria-label',`${unit.title} 완료율`);state.append(bar,node('span',`${unit.cards.length}문제 중 ${count}문제 완료`));}
+      else state.textContent='시작 전';
+      b.append(copy,state);
+      b.addEventListener('click',safely(()=>startSession(unit.cards.map(c=>c.id),'practice')));$('concept-units').append(b);
+    });
     renderReview($('review-list'),due,true);
     renderReview($('upcoming-list'),Object.entries(data.records).filter(([,r])=>r.kind&&r.due>t.date).map(([id,r])=>({id,...r})).sort((a,b)=>a.due.localeCompare(b.due)),false);
     $('start-review').disabled=!due.length||!workspace;
@@ -93,24 +103,24 @@
   }
   function renderHome(today,due){
     const review=$('home-review');review.replaceChildren();
-    const items=[...due].sort((a,b)=>Number(b.lastStatus==='wrong')-Number(a.lastStatus==='wrong')||(a.due||'').localeCompare(b.due||'')).slice(0,5);
-    $('home-review-summary').textContent=due.length?`${due.length}문제 대기`:'지금은 없음';
+    const items=due.slice(0,5),overdue=due.filter(item=>overdueDays(item)).length;
+    $('home-review-summary').textContent=due.length?`${due.length}문제 대기${overdue?` · ${overdue}문제 밀림`:''}`:'지금은 없음';
     if(!items.length) review.append(node('p',reviewEmpty(),'home-empty'));
     for(const item of items){
       const row=node('button',undefined,'home-row');row.type='button';
-      const copy=node('span');copy.append(node('strong',title(item.id)),node('small',`${item.kind==='blank'?'개념':'쿼리'} · ${reviewDetail(item)}`));
+      const copy=node('span');copy.append(node('strong',title(item.id)),reviewDetail(item,'small'));
       row.append(copy,node('span','열기 →','home-row-action'));row.addEventListener('click',safely(()=>item.kind==='blank'?startSession([item.id],'review'):openQuery(item.id,true)));review.append(row);
     }
     const progress=$('home-progress');progress.replaceChildren();
     const levels=[...new Set(data.units.map(unit=>unit.level))];
     levels.forEach(level=>{
       const levelUnits=data.units.filter(unit=>unit.level===level),total=levelUnits.reduce((sum,unit)=>sum+unit.cards.length,0),done=levelUnits.reduce((sum,unit)=>sum+unit.cards.filter(card=>data.records[card.id]?.passed).length,0);
-      const row=node('div',undefined,'home-row'),copy=node('span');copy.append(node('strong',`${level}단계 · ${workspace?.levels[level-1]?.name||'개념 과정'}`),node('small',done===total?'완료':done?'진행 중':'시작 전'));row.append(copy,node('span',`${total}문제 중 ${done}문제 완료 · ${Math.round(done/total*100)}%`,'home-row-meta'));progress.append(row);
+      const row=node('div',undefined,'home-row'),copy=node('span');copy.append(node('strong',`${level}단계 · ${workspace?.levels[level-1]?.name||'개념 과정'}`));row.append(copy,node('span',done===total?'✓ 완료':done?`${total}문제 중 ${done}문제 완료`:'시작 전','home-row-meta'));progress.append(row);
     });
     const activity=$('home-activity');activity.replaceChildren();
     const days=Object.entries(data.history).filter(([,entry])=>entry.total>0).sort(([a],[b])=>b.localeCompare(a)).slice(0,5);
     if(!days.length) activity.append(node('p','아직 저장된 학습 기록이 없습니다.','home-empty'));
-    days.forEach(([date,entry])=>{const row=node('div',undefined,'home-row'),status=entry.complete?'목표 달성':`${entry.total}문제`;row.append(node('span',date.replaceAll('-','.'),'home-date'),node('span',status,'home-row-meta'));activity.append(row);});
+    days.forEach(([date,entry])=>{const row=node('div',undefined,'home-row'),status=entry.complete?'목표 달성':`${entry.total}문제`;row.append(node('span',formatDate(date),'home-date'),node('span',status,'home-row-meta'));activity.append(row);});
   }
   function renderCalendar(){
     const today=data.today.date;
@@ -133,7 +143,7 @@
       b.tabIndex=d.date===selectedDate?0:-1;
       b.disabled=d.status==='future';b.setAttribute('aria-pressed',String(d.date===selectedDate));
       if(d.date===today)b.setAttribute('aria-current','date');
-      b.setAttribute('aria-label',`${d.date} · ${d.status==='future'?'예정':`${d.total}문제 완료${d.status==='complete'?' · 목표 달성':''}`}`);
+      b.setAttribute('aria-label',`${formatDate(d.date)} · ${d.status==='future'?'예정':`${d.total}문제 완료${d.status==='complete'?' · 목표 달성':''}`}`);
       b.title=b.getAttribute('aria-label');
       b.append(node('span',Number(d.date.slice(-2)),'calendar-date'));
       if(d.status!=='future'&&(d.total||d.status==='complete')){
@@ -144,7 +154,7 @@
     }
     const selected=month.days.find(d=>d.date===selectedDate);
     const detail=$('calendar-detail');
-    detail.replaceChildren(node('h2',`${selected.date.replaceAll('-','.')}의 기록`),node('p',selected.status==='complete'?'하루 목표 달성!':selected.recorded?'저장된 학습 내역':'저장된 학습 기록이 없어요'),node('strong',`${selected.total}문제 완료`),node('p',`빈칸 ${selected.blankCount}개 · 쿼리 ${selected.queryCount}개`));
+    detail.replaceChildren(node('h2',`${formatDate(selected.date)}의 기록`),node('p',selected.status==='complete'?'하루 목표 달성!':selected.recorded?'저장된 학습 내역':'저장된 학습 기록이 없어요'),node('strong',`${selected.total}문제 완료`),node('p',`빈칸 ${selected.blankCount}개 · 쿼리 ${selected.queryCount}개`));
     if(selected.recorded){
       const cycles=selected.goalCycles===null?'사이클 상세를 확인할 수 없는 기존 기록입니다.':`목표 ${selected.goalCycles}사이클 · ${selected.completedCycles??0}사이클 완료`;
       detail.append(node('p',cycles));
@@ -244,7 +254,7 @@
     target.replaceChildren();
     if(!items.length){target.append(node('p',available?reviewEmpty():'예정된 복습이 없습니다.','review-empty'));return;}
     for(const item of items){
-      const row=node('article',undefined,'review-item'),copy=node('div');copy.append(node('strong',title(item.id)),node('p',`${item.kind==='blank'?'빈칸':'쿼리 작성'} · ${reviewDetail(item)}`));row.append(copy);
+      const row=node('article',undefined,'review-item'),copy=node('div');copy.append(node('strong',title(item.id)),reviewDetail(item,'p'));row.append(copy);
       if(available){const b=node('button','다시 풀기','button');b.addEventListener('click',safely(()=>item.kind==='blank'?startSession([item.id],'review'):openQuery(item.id,true)));row.append(b);}target.append(row);
     }
   }
@@ -291,7 +301,7 @@
     $('lesson-unit').textContent=unit.title;$('lesson-title').textContent=card.title;$('lesson-prompt').textContent=card.prompt;
     workspace?.renderTables(card.tables,$('lesson-schema'),$('lesson-samples'));
     $('lesson-concept').textContent=unit.concept;$('concept-note').open=false;
-    const [before,after]=card.sql.split('___'),input=node('input');input.id='blank-input';input.setAttribute('aria-label','SQL 빈칸 정답');input.autocomplete='off';input.spellcheck=false;input.maxLength=200;input.value=drafts.get(card.id)||'';
+    const [before,after]=formatSQL(card.sql).split('___'),input=node('input');input.id='blank-input';input.setAttribute('aria-label','SQL 빈칸 정답');input.autocomplete='off';input.spellcheck=false;input.maxLength=200;input.value=drafts.get(card.id)||'';
     input.addEventListener('input',()=>{drafts.set(card.id,input.value);input.removeAttribute('aria-invalid');});
     $('blank-code').replaceChildren(document.createTextNode(before),input,document.createTextNode(after));
     $('blank-feedback').hidden=true;$('next-blank').hidden=true;$('blank-check').hidden=false;$('blank-check').disabled=false;$('blank-reveal').disabled=false;
@@ -304,7 +314,7 @@
     feedback.replaceChildren(node('strong',label),node('span',text));
     if(result==='wrong')$('blank-input').setAttribute('aria-invalid','true');else $('blank-input').removeAttribute('aria-invalid');
   }
-  const revealFeedback=()=>$('blank-form').querySelector('.lesson-actions').scrollIntoView({block:'nearest'});
+  const revealFeedback=()=>$('blank-input').scrollIntoView({block:'nearest'});
   async function daily(){await refresh();const ids=data.today.blanks.filter(id=>!data.today.done.includes(id));if(ids.length)await startSession(ids,'daily');else if(!data.today.queryDone)await openQuery();else if(reviews().length)await startReview();else if(data.today.courseComplete||data.today.currentCycleComplete)await show('concept');else await show('today');}
   async function startReview(){const items=reviews(),ids=items.filter(r=>r.kind==='blank').map(r=>r.id);if(ids.length)await startSession(ids,'review');else if(items.length)await openQuery(items[0].id,true);}
   async function next(){
@@ -407,7 +417,10 @@
   }));
   $('open-settings').addEventListener('click',safely(async()=>{await refresh();renderReminder(await api.reminderState());$('settings-dialog').showModal();}));
   for(const id of ['hint','solution'])$(id).addEventListener('click',safely(async()=>{if(workspace?.current())await api.learningAssist(workspace.current());}));
+  for(const name of ['study','history'])$(`activity-${name}`).addEventListener('click',()=>$(`open-${name}`).click());
   window.learningUI={
+    // 학습 기록에서 복원할 때도 풀이 화면으로 이동한다.
+    async openProblem(id){if(mode==='query')await workspace.selectProblem(id);else await openQuery(id);return mode==='query'&&workspace.current()===id;},
     ready(value){workspace=value;void safely(refresh)();},
     async reviewNotice(id){await refresh();return reviewNotice(id);},
     refresh:safely(refresh)

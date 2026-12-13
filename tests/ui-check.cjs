@@ -57,7 +57,7 @@ async function checkCarryoverAndComparison(directory){
     await page.locator('#review-reminder-dialog [data-close-dialog]').first().click();
     await page.locator('#query-return').click();
     assert.match(await page.locator('#daily-detail').textContent(),/빈칸 6\/6 · 쿼리 2\/2 · 오늘 총 1문제/);
-    assert.match(await page.locator('#daily-goal-detail').textContent(),/1 \/ 1사이클 달성/);
+    assert.match(await page.locator('#daily-goal-detail').textContent(),/오늘 목표 1사이클 달성/);
     await app.evaluate(({dialog},file)=>{
       dialog.showOpenDialog=async()=>({canceled:false,filePaths:[file]});
     },path.join(root,'examples','seongsu-clothing-analysis.json'));
@@ -182,7 +182,7 @@ async function main(){
     await page.locator('.learning-nav [data-mode="concept"]').click();
     assert.equal(await page.locator('#concept-units .unit-card').count(),40);
     assert.equal(await page.locator('#concept-units .curriculum-heading').count(),5);
-    assert.match(await page.locator('#concept-units .unit-card').first().textContent(),/6문제 중 0문제 완료 · 0%/);
+    assert.match(await page.locator('#concept-units .unit-card').first().textContent(),/시작 전/);
     await page.locator('#concept-units .unit-card').last().click();
     assert.ok(await page.locator('#lesson-tables .schema-column').count()>0);
     assert.ok(await page.locator('#lesson-tables table').count()>0);
@@ -363,6 +363,29 @@ async function main(){
     fs.writeFileSync(learningFile,JSON.stringify(saved));
     app=await launch();page=await app.firstWindow();
     await page.waitForFunction(()=>document.getElementById('engine-text').textContent.includes('로컬 전용'),null,{timeout:60000});
+    // 밀린 복습은 날수와 함께 먼저 보이고, 시작 버튼은 빈칸부터 이어진다.
+    await page.locator('.learning-nav [data-mode="review"]').click();
+    assert.match(await page.locator('#review-list .review-item').first().textContent(),/1일 밀림/);
+    assert.equal(await page.locator('#review-list .overdue').count(),reviewQueries.length);
+    assert.match(await page.locator('#review-list .review-item').last().textContent(),/빈칸 · 오늘 복습/);
+    assert.equal(await page.locator('#review-badge.overdue').count(),1);
+    // 학습 기록에서 오답을 열어 복원하면 풀이 화면으로 옮기고, 복원은 취소할 수 있다.
+    await page.locator('.learning-nav [data-mode="activity"]').click();
+    await page.locator('#activity-study').click();
+    await page.locator('#study-summary .study-card').first().waitFor();
+    assert.doesNotMatch(await page.locator('#study-today').textContent(),/완료/);
+    await page.locator('#study-dialog [data-close-dialog]').click();
+    await page.locator('#activity-history').click();
+    const restoring=page.locator('#history-list .history-item').filter({hasText:reviewQueries[0].title}).first();
+    assert.match(await restoring.textContent(),/\d{4}\.\d{2}\.\d{2} \d{2}:\d{2}/);
+    await restoring.getByRole('button',{name:'SQL 복원'}).click();
+    await page.waitForFunction(()=>document.body.dataset.mode==='query'&&document.getElementById('editor').value==='SELECT FROM');
+    await page.locator('#editor').fill('SELECT 1');
+    await page.locator('#open-history').click();
+    await restoring.getByRole('button',{name:'SQL 복원'}).click();
+    await page.waitForFunction(()=>document.getElementById('editor').value==='SELECT FROM');
+    await page.locator('#toast-region').getByRole('button',{name:'실행 취소'}).click();
+    await page.waitForFunction(()=>document.getElementById('editor').value==='SELECT 1');
     await page.locator('.learning-nav [data-mode="review"]').click();
     await page.locator('#start-review').click();
     await page.locator('#blank-input').fill('WRONG');await page.locator('#blank-check').click();
@@ -431,7 +454,7 @@ async function main(){
     // 완료 버튼 옆에서 두 사이클을 더 풀고 중간 재시작·누적 달력을 확인한다.
     await page.locator('#open-settings').click();
     await page.locator('#daily-goal-cycles').fill('3');await page.locator('#save-daily-goal').click();
-    assert.match(await page.locator('#daily-goal-detail').textContent(),/오늘 목표 1 \/ 3사이클 완료/);
+    assert.match(await page.locator('#daily-goal-detail').textContent(),/오늘 목표까지 2사이클 남음/);
     await page.locator('[aria-label="설정 닫기"]').click();
     const answers=new Map(require('../content/lessons.cjs').flatMap(u=>u.cards).map(c=>[c.id,c.answer]));
     for(let cycle=2;cycle<=3;cycle++){
@@ -450,7 +473,7 @@ async function main(){
           assert.equal(await page.locator('#start-extra').isVisible(),false);
           assert.match(await page.locator('#calendar-detail').textContent(),/9문제 완료/);
           assert.equal(await page.locator(`[data-date="${today}"]`).getAttribute('data-status'),'partial');
-          assert.match(await page.locator('#daily-goal-detail').textContent(),/오늘 목표 1 \/ 3사이클 완료/);
+          assert.match(await page.locator('#daily-goal-detail').textContent(),/오늘 목표까지 2사이클 남음/);
           await page.locator('#start-daily').click();
           await page.locator('#begin-blanks').click();
         }else await page.locator('#next-blank').click();
@@ -474,6 +497,12 @@ async function main(){
     assert.equal(await page.locator('#concept-progress-bar').getAttribute('value'),'18');
     await page.locator('#concept-units .unit-card').last().click();
     const freeCard=require('../content/lessons.cjs').at(-1).cards[0];
+    // 긴 SQL은 여러 줄로 보이고, 스크롤해도 지시문과 버튼은 화면 안에 남는다.
+    assert.ok((await page.locator('#blank-code').textContent()).includes('\n'));
+    for(const top of [0,200]){
+      await page.locator('#learning-screen').evaluate((e,top)=>{e.scrollTop=top;},top);
+      for(const id of ['lesson-prompt','blank-check'])assert.ok(await page.locator(`#${id}`).evaluate(e=>{const a=e.getBoundingClientRect(),b=document.getElementById('learning-screen').getBoundingClientRect();return a.top>=b.top-1&&a.bottom<=b.bottom+1;}),id);
+    }
     await page.locator('#blank-input').fill(freeCard.answer);
     await page.locator('#blank-check').click();
     await page.locator('#next-blank').waitFor({state:'visible'});

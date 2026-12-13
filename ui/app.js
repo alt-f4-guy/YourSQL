@@ -227,9 +227,9 @@
     try { const logs = await api.history(); clear(el.historyList); if (!logs.length) { el.historyList.append(node('div', 'output-empty', '아직 저장된 오답 기록이 없습니다.')); return; }
       logs.forEach(log => {
         const item = node('article', 'history-item'), info = node('div');
-        info.append(node('strong', '', log.title || log.problemId), node('p', '', `${log.level}단계 · ${new Date(log.createdAt).toLocaleString('ko-KR')} · ${log.status === 'wrong' ? '오답' : '오류'} · ${log.result?.passed ?? 0}/${log.result?.total ?? 0} 통과`));
+        info.append(node('strong', '', log.title || log.problemId), node('p', '', `${log.level}단계 · ${formatDateTime(log.createdAt)} · ${log.status === 'wrong' ? '오답' : '오류'} · ${log.result?.passed ?? 0}/${log.result?.total ?? 0} 통과`));
         const actions = node('div', 'history-actions'), restore = node('button', 'button ghost', 'SQL 복원'), exp = node('button', 'button ghost', '내보내기'); restore.type = exp.type = 'button';
-        restore.addEventListener('click', async () => { if (!await selectProblem(log.problemId) || state.current?.id !== log.problemId) return; el.editor.value = log.sql ?? ''; syncLines(); if (await saveDraft()) el.historyDialog.close(); window.learningUI?.refresh(); });
+        restore.addEventListener('click', async () => { if (state.busy || !await window.learningUI.openProblem(log.problemId)) return; el.historyDialog.close(); await swapSQL(log.sql ?? '', '제출했던 SQL을 복원했습니다.'); window.learningUI.refresh(); });
         exp.addEventListener('click', async () => { try { const result = await api.exportLog(log.id); if (!result.canceled) toast(`내보냄: ${result.path}`); } catch (e) { toast(e.message || '내보내기에 실패했습니다.', true); } }); actions.append(restore, exp);
         const details = node('details', 'history-details'), summary = node('summary', '', '저장된 SQL과 채점 상세 보기'), code = node('pre', 'history-sql', log.sql || '-- 저장된 SQL이 없습니다.'); details.append(summary, code);
         if (log.result?.error) details.append(node('p', 'history-error', log.result.error));
@@ -266,8 +266,8 @@
       for (const [label, value] of [['현재 연속', data.current], ['최장 연속', data.longest], ['전체 학습일', data.total]]) {
         const card = node('div', 'study-card'); card.append(node('span', '', label), node('strong', '', `${value}일`)); $('study-summary').append(card);
       }
-      $('study-today').textContent = data.today ? '오늘 학습 완료! 내일도 이어 가세요.' : '오늘 문제를 제출해 학습 기록을 이어 가세요.';
-      $('study-dates').textContent = data.dates.slice().reverse().join(' · ') || '아직 제출한 날짜가 없습니다.';
+      $('study-today').textContent = data.today ? '오늘도 문제를 제출해 연속 학습일에 포함됐어요.' : '오늘 문제를 제출하면 연속 학습일에 포함돼요.';
+      $('study-dates').textContent = data.dates.map(formatDate).reverse().join(' · ') || '아직 제출한 날짜가 없습니다.';
     } catch (e) { $('study-today').textContent = e.message || '기록을 불러오지 못했습니다.'; }
   });
 
@@ -334,19 +334,21 @@
     syncLines();
   }
   // 기존 초안 저장 경로를 사용해 복습 중에는 복습 코드만 초기화한다.
-  $('reset-sql').addEventListener('click', async () => {
+  $('reset-sql').addEventListener('click', () => { if (state.current) void swapSQL(state.current.starter ?? '', 'SQL을 원본으로 되돌렸습니다.'); });
+  // 작성하던 SQL을 통째로 바꾸는 동작은 모두 실행 취소할 수 있게 한다.
+  async function swapSQL(sql, message) {
     if (!state.current || state.busy) return;
-    const id = state.current.id, reviewId = state.reviewId, previous = el.editor.value, starter = state.current.starter ?? '';
-    if (previous === starter) return;
+    const id = state.current.id, reviewId = state.reviewId, previous = el.editor.value;
+    if (previous === sql) return;
     state.busy = true; updateActions();
-    replaceSQL(starter);
+    replaceSQL(sql);
     try { await saveDraft(); }
     finally { state.busy = false; updateActions(); el.editor.focus(); }
-    toast('SQL을 원본으로 되돌렸습니다.', false, { label: '실행 취소', run: async () => {
+    toast(message, false, { label: '실행 취소', run: async () => {
       if (state.current?.id !== id || state.reviewId !== reviewId) return toast('문제를 옮겨 실행 취소할 수 없습니다.', true);
       replaceSQL(previous); await saveDraft();
     } });
-  });
+  }
   el.run.addEventListener('click', () => execute('run')); el.submit.addEventListener('click', () => execute('submit')); el.resultTab.addEventListener('click', () => switchTab('result')); el.gradeTab.addEventListener('click', () => switchTab('grade')); $('solution-tab').addEventListener('click', () => switchTab('solution')); $('open-history').addEventListener('click', showHistory);
   document.querySelectorAll('[data-close-dialog]').forEach(b => b.addEventListener('click', () => b.closest('dialog').close()));
   el.solution.addEventListener('click', showSolution);
@@ -361,7 +363,7 @@
     const packIssues=info.issues.filter(issue=>issue.kind==='pack').length,onlyPacks=!state.storageBlocked&&packIssues>0&&packIssues===info.issues.length;
     $('storage-title').textContent=onlyPacks?'일부 문제팩을 불러오지 못했어요':state.storageBlocked?'기록 복구가 필요해요':info.status==='recovered'?'백업에서 기록을 복원했어요':'일부 오답 기록을 읽지 못했어요';
     $('storage-copy').textContent=onlyPacks?'이 문제팩만 제외했고 파일은 그대로 두었어요. 나머지 학습은 계속할 수 있어요. 올바른 문제팩을 다시 가져와 주세요.':state.storageBlocked?'기존 기록을 보호하기 위해 학습과 자동 저장을 멈췄어요. 기록 폴더의 원본과 백업을 확인한 뒤 다시 시도해 주세요.':info.status==='recovered'?'원본 파일은 보존했어요. 백업 복원 시 일부 최신 기록이 없을 수 있어요.':'읽지 못한 오답 파일은 그대로 보존했어요. 나머지 학습 기록은 계속 사용할 수 있어요.';
-    $('storage-issues').replaceChildren(...info.issues.map(issue=>node('li','',issue.kind==='pack'?`${issue.file} · ${issue.message}`:`${issue.file} · ${issue.recoveredAt?`복원 시각 ${new Date(issue.recoveredAt).toLocaleString('ko-KR')} · 백업 시각 ${new Date(issue.backupAt).toLocaleString('ko-KR')}`:({EINVALID:'파일 내용이 손상되었거나 형식이 맞지 않아요.',EACCES:'파일을 읽거나 쓸 권한이 없어요.',EPERM:'파일이 잠겨 있거나 권한이 없어요.',ENOSPC:'저장 공간이 부족해요.'}[issue.code]||issue.message)} · ${issue.backup?'백업 있음':'백업 없음'}`)));
+    $('storage-issues').replaceChildren(...info.issues.map(issue=>node('li','',issue.kind==='pack'?`${issue.file} · ${issue.message}`:`${issue.file} · ${issue.recoveredAt?`복원 시각 ${formatDateTime(issue.recoveredAt)} · 백업 시각 ${formatDateTime(issue.backupAt)}`:({EINVALID:'파일 내용이 손상되었거나 형식이 맞지 않아요.',EACCES:'파일을 읽거나 쓸 권한이 없어요.',EPERM:'파일이 잠겨 있거나 권한이 없어요.',ENOSPC:'저장 공간이 부족해요.'}[issue.code]||issue.message)} · ${issue.backup?'백업 있음':'백업 없음'}`)));
     document.body.classList.toggle('storage-blocked',state.storageBlocked);
     for(const selector of ['.nav-row','#learning-screen','.workspace','.top-actions']){const element=document.querySelector(selector);if(element)element.inert=state.storageBlocked;}
     if(state.storageBlocked){clearTimeout(state.timer);$('start-daily').disabled=true;el.editor.disabled=true;el.save.textContent='기록 보호 중';}

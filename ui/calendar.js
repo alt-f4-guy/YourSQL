@@ -3,6 +3,15 @@ function calendarDateKey(year,month,day){
   return `${year}-${String(month+1).padStart(2,'0')}-${String(day).padStart(2,'0')}`;
 }
 
+// 화면에 쓰는 날짜는 모두 2026.01.02 형식으로 맞춘다.
+const formatDate=date=>date.replaceAll('-','.');
+function formatDateTime(value){
+  const d=new Date(value);
+  return `${formatDate(calendarDateKey(d.getFullYear(),d.getMonth(),d.getDate()))} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
+}
+// 날짜끼리의 간격이므로 일광절약시간에 영향받지 않게 UTC 일수로 센다.
+const daysBetween=(from,to)=>Math.round((Date.parse(to)-Date.parse(from))/86400000);
+
 function calendarMonth(year,month,today,history){
   const first=new Date(year,month,1);year=first.getFullYear();month=first.getMonth();
   const days=Array.from({length:new Date(year,month+1,0).getDate()},(_,i)=>{
@@ -13,4 +22,4 @@ function calendarMonth(year,month,today,history){
   });
   return {year,month,offset:first.getDay(),days,completed:days.filter(d=>d.status==='complete').length};
 }
-if(typeof module!=='undefined')module.exports={calendarMonth};
+if(typeof module!=='undefined')module.exports={calendarMonth,formatDate,formatDateTime,daysBetween};
