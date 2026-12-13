@@ -254,10 +254,19 @@
     workspace?.renderTables(card.tables,$('lesson-schema'),$('lesson-samples'));
     $('lesson-concept').textContent=unit.concept;$('concept-note').open=false;
     const [before,after]=card.sql.split('___'),input=node('input');input.id='blank-input';input.setAttribute('aria-label','SQL 빈칸 정답');input.autocomplete='off';input.spellcheck=false;input.maxLength=200;input.value=drafts.get(card.id)||'';
-    input.addEventListener('input',()=>drafts.set(card.id,input.value));
+    input.addEventListener('input',()=>{drafts.set(card.id,input.value);input.removeAttribute('aria-invalid');});
     $('blank-code').replaceChildren(document.createTextNode(before),input,document.createTextNode(after));
-    $('blank-feedback').hidden=true;$('next-blank').hidden=true;$('blank-check').disabled=false;$('blank-reveal').disabled=false;input.focus();
+    $('blank-feedback').hidden=true;$('next-blank').hidden=true;$('blank-check').hidden=false;$('blank-check').disabled=false;$('blank-reveal').disabled=false;
+    // 지시문부터 읽도록 맨 위에서 시작하고 입력 초점이 화면을 밀지 않게 한다.
+    $('learning-screen').scrollTop=0;input.focus({preventScroll:true});input.scrollIntoView({block:'nearest'});
   }
+  // 판정을 글자와 색으로 함께 알리고, 긴 SQL에서도 결과가 화면 안에 보이게 한다.
+  function showBlankFeedback(result,label,text){
+    const feedback=$('blank-feedback');feedback.hidden=false;feedback.dataset.result=result;
+    feedback.replaceChildren(node('strong',label),node('span',text));
+    if(result==='wrong')$('blank-input').setAttribute('aria-invalid','true');else $('blank-input').removeAttribute('aria-invalid');
+  }
+  const revealFeedback=()=>$('blank-form').querySelector('.lesson-actions').scrollIntoView({block:'nearest'});
   async function daily(){await refresh();const ids=data.today.blanks.filter(id=>!data.today.done.includes(id));if(ids.length)await startSession(ids,'daily');else if(!data.today.queryDone)await openQuery();else if(reviews().length)await startReview();else if(data.today.courseComplete||data.today.currentCycleComplete)await show('concept');else await show('today');}
   async function startReview(){const items=reviews(),ids=items.filter(r=>r.kind==='blank').map(r=>r.id);if(ids.length)await startSession(ids,'review');else if(items.length)await openQuery(items[0].id,true);}
   async function next(){
@@ -270,13 +279,14 @@
     e.preventDefault();if(working)return;working=true;$('blank-check').disabled=true;
     try{
       const result=await api.blankAnswer({id:card.id,answer:$('blank-input').value,review:sessionKind==='review'});data=result.snapshot;render();
-      const feedback=$('blank-feedback');feedback.hidden=false;feedback.dataset.correct=String(result.correct);feedback.textContent=(result.correct?'정답이에요. ':'')+result.explanation+` ${reviewNotice(card.id)}`;
-      if(result.correct){$('blank-input').disabled=true;$('blank-reveal').disabled=true;$('next-blank').hidden=false;$('next-blank').textContent=sessionIndex+1<session.length?'다음 문제 →':sessionKind==='daily'&&!data.today.queryDone?'전체 쿼리 작성으로 →':'학습 마치기';$('next-blank').focus();}else $('blank-input').focus();
+      showBlankFeedback(result.correct?'correct':'wrong',result.correct?'정답이에요':'오답이에요',`${result.explanation} ${reviewNotice(card.id)}`);
+      if(result.correct){$('blank-input').disabled=true;$('blank-reveal').disabled=true;$('blank-check').hidden=true;$('next-blank').hidden=false;$('next-blank').textContent=sessionIndex+1<session.length?'다음 문제 →':sessionKind==='daily'&&!data.today.queryDone?'전체 쿼리 작성으로 →':'학습 마치기';$('next-blank').focus();}else $('blank-input').focus({preventScroll:true});
+      revealFeedback();
     }finally{working=false;$('blank-check').disabled=$('blank-input').disabled;}
   }));
   $('blank-reveal').addEventListener('click',safely(async()=>{
     if(working)return;working=true;
-    try{const result=await api.blankReveal(card.id);$('blank-feedback').hidden=false;$('blank-feedback').dataset.correct='false';$('blank-feedback').textContent=`정답: ${result.answer} — ${result.explanation} 직접 입력해 마무리하세요.`;$('blank-input').focus();}finally{working=false;}
+    try{const result=await api.blankReveal(card.id);showBlankFeedback('revealed',`정답: ${result.answer}`,`${result.explanation} 직접 입력해 마무리하세요.`);$('blank-input').focus({preventScroll:true});revealFeedback();}finally{working=false;}
   }));
   $('next-blank').addEventListener('click',safely(next));
   $('leave-lesson').addEventListener('click',safely(()=>show(sessionKind==='review'?'review':'concept')));

@@ -29,7 +29,11 @@
 
   function node(tag, className, text) { const n = document.createElement(tag); if (className) n.className = className; if (text !== undefined) n.textContent = String(text); return n; }
   function clear(target) { target.replaceChildren(); }
-  function toast(message, error = false) { const n = node('div', `toast${error ? ' error' : ''}`, message); $('toast-region').append(n); setTimeout(() => n.remove(), 3200); }
+  function toast(message, error = false, action) {
+    const n = node('div', `toast${error ? ' error' : ''}`, message);
+    if (action) { const button = node('button', 'link-button', action.label); button.type = 'button'; button.addEventListener('click', () => { n.remove(); action.run(); }); n.append(button); }
+    $('toast-region').append(n); setTimeout(() => n.remove(), action ? 10000 : 3200);
+  }
   // 시작 알림과 초기 조회가 겹쳐도 자동으로 여는 설치 페이지는 실행당 한 번이다.
   let mysqlPageOpened=false;
   async function openMySQLPage(){
@@ -39,7 +43,7 @@
   }
   $('open-mysql-page').addEventListener('click',openMySQLPage);
   function setEngine(engine) {
-    state.engineReady = Boolean(engine && engine.ready); el.engineDot.className = `status-dot ${state.engineReady ? 'ready' : 'error'}`; el.engineText.textContent = engine?.message || (state.engineReady ? '엔진 연결됨' : '엔진 연결 필요'); updateActions();
+    state.engineReady = Boolean(engine && engine.ready); const starting = engine?.starting === true; el.engineDot.className = `status-dot ${state.engineReady ? 'ready' : starting ? '' : 'error'}`; el.retry.hidden = state.engineReady || starting; el.engineText.textContent = engine?.message || (state.engineReady ? '엔진 연결됨' : '엔진 연결 필요'); updateActions();
     $('mysql-notice').hidden=engine?.missing!==true;
     if(engine?.missing===true&&!mysqlPageOpened){mysqlPageOpened=true;void openMySQLPage();}
   }
@@ -198,11 +202,11 @@
   }
 
   async function execute(kind) {
-    if (!state.current || !state.engineReady || state.busy) return; const id = state.current.id, sql = el.editor.value; state.busy = true; updateActions(); const button = kind === 'run' ? el.run : el.submit, label = button.textContent;
+    if (!state.current || !state.engineReady || state.busy) return; const id = state.current.id, sql = el.editor.value; state.busy = true; updateActions(); const button = kind === 'run' ? el.run : el.submit, label = [...button.childNodes];
     if (!await saveDraft(id, sql)) { state.busy = false; updateActions(); return; } button.textContent = kind === 'run' ? '실행 중…' : '채점 중…';
-    try { const data = await api[kind]({ id, sql, review: state.reviewId === id, reviewDue: state.reviewDue }); if (kind === 'submit' && data.progress) { state.progress[id] = data.progress; renderList(); } if (state.current?.id !== id) return; if (kind === 'run') renderResult(data); else { renderGrade(data); if (data.logId && data.status !== 'correct') el.grade.prepend(node('div', 'auto-log', '오답 기록에 자동 저장됨')); if(data.status==='wrong'||data.answerError===true||data.status==='correct'){const notice=await window.learningUI?.reviewNotice(id);if(notice)el.grade.prepend(node('p','auto-log',notice));} renderProblem(state.current); } }
+    try { const data = await api[kind]({ id, sql, review: state.reviewId === id, reviewDue: state.reviewDue }); if (kind === 'submit' && data.progress) { state.progress[id] = data.progress; renderList(); } if (state.current?.id !== id) return; if (kind === 'run') renderResult(data); else { renderGrade(data); const notices=[]; if(data.status==='wrong'||data.answerError===true||data.status==='correct'){const notice=await window.learningUI?.reviewNotice(id);if(notice)notices.push(node('p','auto-log',notice));} if (data.logId && data.status !== 'correct') notices.push(node('p', 'auto-log', '오답 기록에 자동 저장됨')); el.grade.querySelector('.result-banner').after(...notices); renderProblem(state.current); } }
     catch (error) { if (state.current?.id === id) { const data = { status: 'error', error: error.message || '연결 오류가 발생했습니다.' }; kind === 'run' ? renderResult(data) : renderGrade(data); } }
-    finally { button.textContent = label; state.busy = false; updateActions(); window.learningUI?.refresh(); }
+    finally { button.replaceChildren(...label); state.busy = false; updateActions(); window.learningUI?.refresh(); }
   }
 
   async function showHistory() {
@@ -307,14 +311,26 @@
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); el.search.focus(); }
     if (e.key === 'Escape' && document.activeElement === el.search) { el.search.value = ''; state.query = ''; renderList(); }
   });
+  // 값을 직접 대입하면 편집기의 실행 취소 기록이 사라지므로 사용자 입력과 같은 경로로 바꾼다.
+  function replaceSQL(sql) {
+    el.editor.focus(); el.editor.select();
+    document.execCommand(sql ? 'insertText' : 'delete', false, sql);
+    if (el.editor.value !== sql) el.editor.value = sql;
+    syncLines();
+  }
   // 기존 초안 저장 경로를 사용해 복습 중에는 복습 코드만 초기화한다.
   $('reset-sql').addEventListener('click', async () => {
     if (!state.current || state.busy) return;
+    const id = state.current.id, reviewId = state.reviewId, previous = el.editor.value, starter = state.current.starter ?? '';
+    if (previous === starter) return;
     state.busy = true; updateActions();
-    el.editor.value = state.current.starter ?? '';
-    syncLines();
+    replaceSQL(starter);
     try { await saveDraft(); }
     finally { state.busy = false; updateActions(); el.editor.focus(); }
+    toast('SQL을 원본으로 되돌렸습니다.', false, { label: '실행 취소', run: async () => {
+      if (state.current?.id !== id || state.reviewId !== reviewId) return toast('문제를 옮겨 실행 취소할 수 없습니다.', true);
+      replaceSQL(previous); await saveDraft();
+    } });
   });
   el.run.addEventListener('click', () => execute('run')); el.submit.addEventListener('click', () => execute('submit')); el.resultTab.addEventListener('click', () => switchTab('result')); el.gradeTab.addEventListener('click', () => switchTab('grade')); $('open-history').addEventListener('click', showHistory);
   document.querySelectorAll('[data-close-dialog]').forEach(b => b.addEventListener('click', () => b.closest('dialog').close()));

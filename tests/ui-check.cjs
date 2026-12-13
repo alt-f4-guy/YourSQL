@@ -184,6 +184,11 @@ async function main(){
     assert.equal(await page.locator('#workspace').isVisible(),true);
     assert.equal(await page.locator('#sidebar').isVisible(),false);
     await page.locator('#editor').fill('SELECT 321 AS saved_draft');
+    // 리셋은 알림의 실행 취소로 되돌릴 수 있어야 한다.
+    await page.locator('#reset-sql').click();
+    assert.notEqual(await page.locator('#editor').inputValue(),'SELECT 321 AS saved_draft');
+    await page.locator('.toast').getByRole('button',{name:'실행 취소'}).click();
+    assert.equal(await page.locator('#editor').inputValue(),'SELECT 321 AS saved_draft');
     await page.locator('#query-back').click();
     assert.equal(await page.locator('[data-query-level="2"]').getAttribute('aria-pressed'),'true');
     await page.locator('#catalog-rows button').first().click();
@@ -201,6 +206,14 @@ async function main(){
     await page.locator('#blank-input').fill('WRONG');await page.locator('#blank-check').click();
     await page.locator('#blank-feedback').waitFor({state:'visible'});
     assert.match(await page.locator('#blank-feedback').textContent(),/복습에 등록.*첫 복습:/);
+    // 가장 작은 창에서도 지시문과 오답 판정이 함께 보이고 색·글자로 오답을 구분한다.
+    assert.match(await page.locator('#blank-feedback strong').textContent(),/오답/);
+    assert.equal(await page.locator('#blank-input').getAttribute('aria-invalid'),'true');
+    await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setSize(1100,750));
+    for(const id of ['lesson-prompt','blank-input','blank-feedback']){
+      assert.ok(await page.locator(`#${id}`).evaluate(el=>{const r=el.getBoundingClientRect(),s=document.getElementById('learning-screen').getBoundingClientRect();return r.top>=s.top&&r.bottom<=s.bottom;}),`${id}가 화면 안에 보여야 한다`);
+    }
+    await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setSize(1440,940));
     assert.equal(await page.locator('#review-badge').textContent(),'0');
     await page.locator('.learning-nav [data-mode="review"]').click();
     assert.equal(await page.locator('#review-screen').isVisible(),true);
@@ -314,7 +327,10 @@ async function main(){
       if(index===0){
         await page.locator('#editor').fill('SELECT FROM');await page.locator('#submit').click();
         await page.waitForFunction(()=>!document.getElementById('submit').disabled);
+        await page.locator('#grade-panel .auto-log').first().waitFor();
         assert.match(await page.locator('#grade-panel').textContent(),/복습 일정:/);
+        assert.equal(await page.locator('#grade-panel > :first-child').evaluate(el=>el.classList.contains('result-banner')),true);
+        assert.equal(await page.locator('#submit kbd').count(),1);
         assert.equal((await page.evaluate(id=>window.practice.learning().then(d=>d.records[id]),query.id)).reviewTotal,4);
       }
       const solution=await page.evaluate(id=>window.practice.solution(id),query.id);
@@ -399,6 +415,13 @@ async function main(){
     assert.equal(await page.locator('#concept-units .unit-card').last().locator('progress').getAttribute('value'),'1');
     assert.match(await page.locator('#calendar-detail').textContent(),/25문제 완료/);
     await page.screenshot({path:path.join(root,'artifacts','concept-progress.png')});
+    // 연결 중에는 재연결을 숨기고, 서버가 도중에 종료되면 다시 표시해 복구할 수 있어야 한다.
+    await page.waitForFunction(()=>document.getElementById('engine-text').textContent.includes('로컬 전용'),null,{timeout:60000});
+    assert.equal(await page.locator('#retry-engine').isVisible(),false);
+    process.kill(Number(fs.readFileSync(path.join(data,'engine','mysql.pid'),'utf8')),'SIGKILL');
+    await page.locator('#retry-engine').click();
+    await page.waitForFunction(()=>document.getElementById('engine-text').textContent.includes('로컬 전용'),null,{timeout:60000});
+    await page.locator('#retry-engine').waitFor({state:'hidden'});
     // 외부 브라우저와 설치 상태만 대체해 자동 안내·중복 방지·재연결을 확인한다.
     await app.evaluate(({app,shell})=>{
       global.mysqlOpened=[];shell.openExternal=async url=>{global.mysqlOpened.push(url);};
@@ -406,7 +429,7 @@ async function main(){
       const Engine=global.mysqlEngine;global.originalStart=Engine.prototype.start;
       Engine.prototype.start=async function(){this.ready=false;this.missing=true;this.message='MySQL 서버 실행 파일을 찾을 수 없습니다.';};
     });
-    await page.locator('#retry-engine').click();
+    await page.locator('#retry-engine').dispatchEvent('click');
     await page.locator('#mysql-notice').waitFor({state:'visible'});
     assert.deepEqual(await app.evaluate(()=>global.mysqlOpened),['https://dev.mysql.com/downloads/mysql/8.4.html']);
     await page.locator('#retry-engine').click();

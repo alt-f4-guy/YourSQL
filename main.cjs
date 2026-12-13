@@ -137,7 +137,7 @@ else {
     handle('solution',id=>{const p=service.entry(id).problem;learning.revealed(id);return {sql:p.solution,explanation:p.explanation};});
     handle('retryEngine',()=>service.exclusive(async()=>{
       try {await engine.start();} catch {}
-      return {ready:engine.ready,message:engine.message,missing:engine.missing};
+      return engine.state();
     }));
     handle('exportLog',async id=>{
       const log=service.store.logs().find(item=>item.id===id);
@@ -185,7 +185,9 @@ else {
       {label:'보기',submenu:[{label:'확대',role:'zoomIn'},{label:'축소',role:'zoomOut'},{label:'실제 크기',role:'resetZoom'},{label:'전체 화면',role:'togglefullscreen'}]}
     ]));
     await window.loadFile(page);
-    void starting.then(()=>{if(window&&!window.isDestroyed())window.webContents.send('practice:engineChanged',{ready:engine.ready,message:engine.message,missing:engine.missing});});
+    const sendEngine=()=>{if(window&&!window.isDestroyed())window.webContents.send('practice:engineChanged',engine.state());};
+    engine.onDisconnect=sendEngine;
+    void starting.then(sendEngine);
   };
   app.whenReady().then(async()=>{
     reminderRuntime=createReminderRuntime({app,Notification,powerMonitor,shell,recover:!reminderMode,onOpen:()=>void openToday(),onChanged:value=>{if(window&&!window.isDestroyed())window.webContents.send('practice:reminderChanged',value);}});

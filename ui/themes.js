@@ -3,6 +3,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const select = document.getElementById('theme-select');
   const remove = document.getElementById('delete-theme');
   const status = document.getElementById('theme-status');
+  const systemDark = window.matchMedia('(prefers-color-scheme: dark)');
   let available = [], colorKeys = [], selected, revision = 0, deleting = false;
   try { selected = localStorage.getItem('sql-practice-theme'); } catch {}
   function report(message) {
@@ -10,16 +11,15 @@ document.addEventListener('DOMContentLoaded', async () => {
     status.hidden = !message;
   }
   function apply(id) {
-    const theme = available.find(item=>item.id===id) || available[0];
-    selected = theme?.id || '';
-    document.documentElement.dataset.theme = selected;
+    // 직접 고른 테마가 없으면 시스템의 밝기 설정을 따른다.
+    const theme = available.find(item=>item.id===id) || available.find(item=>item.scheme===(systemDark.matches?'dark':'light')) || available[0];
+    document.documentElement.dataset.theme = theme?.id || '';
     // 이전 테마의 색상을 제거하여 빈 폴더에서는 기본 CSS 색상으로 돌아간다.
     for (const key of colorKeys) document.documentElement.style.removeProperty(`--${key}`);
     colorKeys = Object.keys(theme?.colors || {});
     document.documentElement.style.colorScheme = theme?.scheme || 'light';
     for (const [key,value] of Object.entries(theme?.colors || {})) document.documentElement.style.setProperty(`--${key}`,value);
-    select.value = selected;
-    try { localStorage.setItem('sql-practice-theme',selected); } catch {}
+    select.value = theme?.id || '';
   }
   async function refresh(deleted) {
     const current = ++revision;
@@ -38,7 +38,12 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (deleted) localStorage.removeItem('sql-practice-deleted-themes');
     } catch (error) { report(`테마를 불러오지 못했습니다: ${error.message}`); }
   }
-  select.addEventListener('change',()=>apply(select.value));
+  select.addEventListener('change',()=>{
+    selected = select.value;
+    try { localStorage.setItem('sql-practice-theme',selected); } catch {}
+    apply(selected);
+  });
+  systemDark.addEventListener('change',()=>apply(selected));
   remove.addEventListener('click',async()=>{
     const theme = available.find(item=>item.id===select.value);
     if (deleting || available.length <= 1 || !theme) return;
