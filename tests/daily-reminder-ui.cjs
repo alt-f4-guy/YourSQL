@@ -48,7 +48,14 @@ fs.writeFileSync(path.join(directory,'updates.json'),JSON.stringify({repository:
    globalThis.originalRun=ipcMain._invokeHandlers.get('practice:run');ipcMain.removeHandler('practice:run');
    ipcMain.handle('practice:run',async(...args)=>{await new Promise(resolve=>globalThis.releaseRun=resolve);return globalThis.originalRun(...args);});
  });
- await page.waitForFunction(()=>!document.getElementById('run').disabled);
+ // 첫 실행은 MySQL 데이터 폴더를 새로 만들므로 다른 화면 검사와 같은 시간만큼 기다린다.
+ const waiting=Date.now();
+ await page.waitForFunction(()=>!document.getElementById('run').disabled,null,{timeout:60000}).catch(async error=>{
+   const log=path.join(directory,'engine','mysql.log');
+   console.error('엔진 상태:',await page.locator('#engine-text').textContent(),fs.existsSync(log)?fs.readFileSync(log,'utf8').slice(-4000):'MySQL 로그 없음');
+   throw error;
+ });
+ console.log(`MySQL 준비 추가 대기 ${((Date.now()-waiting)/1000).toFixed(1)}초`);
  await page.locator('#run').click();
  await app.evaluate(({app})=>{app.quit();app.quit();});
  assert.equal(await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows().length),1);
