@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'">
+  <title>YourSQL 시작하기</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="onboarding.css">
+</head>
+<body>
+  <header class="ob-head">
+    <span class="ob-brand">YourSQL</span>
+    <ol id="ob-steps" class="ob-steps" aria-label="안내 단계">
+      <li data-step="welcome">시작</li><li data-step="cycle">학습 사이클</li><li data-step="goal">하루 목표</li><li data-step="reminder">알림</li><li data-step="tour">화면 안내</li><li data-step="ready">완료</li>
+    </ol>
+  </header>
+
+  <main class="ob-main">
+    <section class="ob-page" data-page="welcome" aria-labelledby="ob-welcome-title">
+      <p class="ob-eyebrow">처음 오셨군요</p>
+      <h1 id="ob-welcome-title">매일 조금씩, 스스로 쓰는 SQL</h1>
+      <p class="ob-lead">YourSQL은 하루에 정해 둔 만큼 개념을 익히고, 직접 쿼리를 써 보며, 틀린 문제를 잊기 전에 다시 만나는 학습장이에요.</p>
+      <ul class="ob-points">
+        <li><strong>학습 사이클</strong><span>한 세트씩 개념 → 빈칸 → 쿼리 순서로 진행해요.</span></li>
+        <li><strong>하루 목표</strong><span>매일 몇 세트를 풀지 정해요. 언제든 바꿀 수 있어요.</span></li>
+        <li><strong>학습 알림</strong><span>목표를 남겨 두면 저녁에 알려드려요.</span></li>
+      </ul>
+      <p class="ob-note">1분이면 끝나요. 지금 건너뛰면 하루 1세트, 알림 꺼짐으로 시작합니다.</p>
+    </section>
+
+    <section class="ob-page" data-page="cycle" aria-labelledby="ob-cycle-title" hidden>
+      <p class="ob-eyebrow">튜토리얼 1 · 학습 사이클</p>
+      <h1 id="ob-cycle-title">1세트는 이렇게 진행돼요</h1>
+      <ol class="ob-flow">
+        <li><b>1</b><strong>개념 읽기</strong><span>오늘 단원의 핵심 개념을 먼저 읽어요.</span></li>
+        <li><b>2</b><strong>빈칸 6문제</strong><span>SQL의 비어 있는 부분을 떠올려 채워요.</span></li>
+        <li><b>3</b><strong>쿼리 2문제</strong><span>같은 개념으로 쿼리를 처음부터 작성해요.</span></li>
+      </ol>
+      <div class="ob-demo" aria-label="빈칸 문제 예시">
+        <p class="ob-demo-label">빈칸 문제 예시 · 서울에 사는 고객만 조회하려면?</p>
+        <pre class="ob-code">SELECT name FROM customers
+<button id="ob-demo-blank" class="ob-blank" type="button" aria-label="빈칸을 눌러 정답 보기">___</button> city = '서울';</pre>
+        <p id="ob-demo-feedback" class="ob-demo-feedback" role="status">빈칸을 눌러 보세요.</p>
+      </div>
+      <p class="ob-note">한 단원의 빈칸 6개와 쿼리 2개를 모두 맞히면 1세트가 끝나요. 틀린 문제는 복습 목록으로 옮겨져 다음 날 다시 만나요.</p>
+    </section>
+
+    <section class="ob-page" data-page="goal" aria-labelledby="ob-goal-title" hidden>
+      <p class="ob-eyebrow">하루 목표</p>
+      <h1 id="ob-goal-title">하루에 몇 세트를 풀까요?</h1>
+      <div class="ob-presets" role="radiogroup" aria-label="하루 목표 세트 수">
+        <button type="button" role="radio" data-cycles="1"><strong>1세트</strong><span>가볍게 꾸준히</span></button>
+        <button type="button" role="radio" data-cycles="2"><strong>2세트</strong><span>조금 더 빠르게</span></button>
+        <button type="button" role="radio" data-cycles="3"><strong>3세트</strong><span>집중해서</span></button>
+      </div>
+      <div class="ob-custom"><label for="ob-cycles">직접 입력</label><button id="ob-minus" class="button" type="button" aria-label="1세트 줄이기">−</button><input id="ob-cycles" type="number" min="1" max="20" step="1" inputmode="numeric" value="1"><button id="ob-plus" class="button" type="button" aria-label="1세트 늘리기">+</button><span>세트</span></div>
+      <div class="ob-summary" aria-live="polite"><p id="ob-goal-count"></p><p id="ob-goal-days"></p></div>
+      <p id="ob-goal-error" class="ob-error" role="alert" hidden>하루 목표는 1에서 20 사이의 정수로 입력해 주세요.</p>
+      <p class="ob-note">목표를 채운 뒤에도 ‘추가 학습하기’로 더 풀 수 있어요. 설정 › 하루 학습량에서 언제든 바꿀 수 있어요.</p>
+    </section>
+
+    <section class="ob-page" data-page="reminder" aria-labelledby="ob-reminder-title" hidden>
+      <p class="ob-eyebrow">학습 알림</p>
+      <h1 id="ob-reminder-title">잊지 않게 알려드릴까요?</h1>
+      <label class="ob-toggle"><input id="ob-reminder" type="checkbox" role="switch" aria-describedby="ob-reminder-copy"><span><strong>오후 8시 학습 알림</strong><small id="ob-reminder-copy">오늘 목표를 마치지 않았을 때만 하루 한 번 알려드려요. 앱을 닫아도 확인합니다.</small></span></label>
+      <div class="ob-test"><button id="ob-test-reminder" class="button" type="button">테스트 알림 보내기</button><span id="ob-test-status" role="status" aria-live="polite"></span></div>
+      <p id="ob-permission" class="ob-note"></p>
+    </section>
+
+    <section class="ob-page" data-page="tour" aria-labelledby="ob-tour-title" hidden>
+      <p class="ob-eyebrow">튜토리얼 2 · 화면 안내</p>
+      <h1 id="ob-tour-title">상단 메뉴에서 이렇게 이동해요</h1>
+      <div class="ob-tabs" role="tablist" aria-label="화면 메뉴">
+        <button type="button" role="tab" data-tour="today">오늘의 학습</button><button type="button" role="tab" data-tour="concept">개념 학습</button><button type="button" role="tab" data-tour="query">쿼리 작성</button><button type="button" role="tab" data-tour="review">복습</button><button type="button" role="tab" data-tour="activity">학습 기록</button>
+      </div>
+      <div class="ob-tour" role="tabpanel" aria-live="polite"><h2 id="ob-tour-name"></h2><p id="ob-tour-copy"></p><ul id="ob-tour-tips"></ul></div>
+    </section>
+
+    <section class="ob-page" data-page="ready" aria-labelledby="ob-ready-title" hidden>
+      <p class="ob-eyebrow">준비 완료</p>
+      <h1 id="ob-ready-title">이렇게 시작할게요</h1>
+      <dl class="ob-final">
+        <div><dt>하루 목표</dt><dd id="ob-final-goal"></dd></div>
+        <div><dt>학습 알림</dt><dd id="ob-final-reminder"></dd></div>
+      </dl>
+      <p class="ob-note">설정에서 목표와 알림을 바꾸고, ‘튜토리얼 다시 보기’로 이 안내를 다시 열 수 있어요.</p>
+      <p id="ob-finish-error" class="ob-error" role="alert" hidden></p>
+    </section>
+  </main>
+
+  <footer class="ob-foot">
+    <button id="ob-skip" class="link-button" type="button">건너뛰기</button>
+    <span id="ob-position" class="ob-position"></span>
+    <div><button id="ob-back" class="button" type="button">이전</button><button id="ob-next" class="button primary" type="button">다음</button></div>
+  </footer>
+  <script src="onboarding.js"></script>
+</body>
+</html>

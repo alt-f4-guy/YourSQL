@@ -31,6 +31,11 @@ function startNormal(){
 }
 const page = path.join(__dirname,'ui/index.html');
 const pageURL = pathToFileURL(page).href;
+const onboardingPage=path.join(__dirname,'ui/onboarding.html');
+const onboardingURL=pathToFileURL(onboardingPage).href;
+// 검사용 데이터 폴더에서는 기존 화면 검사를 위해 첫 실행 안내를 건너뛴다. 안내 검사만 명시적으로 연다.
+const onboardingAllowed=!process.env.SQL_PRACTICE_DATA_DIR||process.env.YOURSQL_TEST_ONBOARDING==='1';
+let onboardingWindow;
 
 const uninstallExit=process.argv.includes('--quit-for-uninstall');
 if ((!uninstallExit&&require('./lib/uninstall-guard.cjs').isUninstalling(process.execPath))||!app.requestSingleInstanceLock({executable:process.execPath})||uninstallExit) app.quit();
@@ -86,6 +91,48 @@ else {
         }
         throw error;
       }
+    });
+    // 첫 실행 안내 창은 학습 목표·알림·테마 조회만 허용하는 별도 통로를 사용한다.
+    const handleOnboarding=(name,callback)=>ipcMain.handle(`onboarding:${name}`,async(event,arg)=>{
+      if(!onboardingWindow||event.sender!==onboardingWindow.webContents||event.senderFrame?.url!==onboardingURL)throw new Error('허용되지 않은 요청입니다.');
+      return callback(arg);
+    });
+    let onboardingDone;
+    handleOnboarding('state',()=>({...learning.onboardingState(),reminderEnabled:reminderRuntime.reminders.state().enabled,platform:process.platform}));
+    handleOnboarding('themes',()=>readThemes(themeDirectory));
+    handleOnboarding('finish',async value=>{
+      assertAvailable(storageState());
+      const result=learning.completeOnboarding(value?.dailyCycles);
+      let reminder=reminderRuntime.reminders.state();
+      if(typeof value?.reminder==='boolean'&&value.reminder!==reminder.enabled)reminder=await reminderRuntime.reminders.setEnabled(value.reminder);
+      return {...result,reminder};
+    });
+    handleOnboarding('testReminder',()=>reminderRuntime.check({test:true}));
+    handleOnboarding('close',()=>{onboardingDone?.();});
+    // 안내가 끝나거나 창을 닫으면 해결한다. 첫 실행에서는 본 창이 열릴 때까지 숨긴 채 유지하여 앱이 종료되지 않게 한다.
+    const showOnboarding=parent=>new Promise(resolve=>{
+      const win=onboardingWindow=new BrowserWindow({width:760,height:660,resizable:false,maximizable:false,fullscreenable:false,title:`${appName} 시작하기`,backgroundColor:'#15141b',show:!hidden,parent,modal:Boolean(parent),
+        webPreferences:{preload:path.join(__dirname,'onboarding-preload.cjs'),nodeIntegration:false,contextIsolation:true,sandbox:true}});
+      win.webContents.setWindowOpenHandler(()=>({action:'deny'}));
+      win.webContents.on('will-navigate',event=>event.preventDefault());
+      let done=false;
+      const finish=()=>{
+        if(done)return;done=true;onboardingDone=null;
+        // 안내를 끝내지 않고 닫아도 다음 실행에서 다시 묻지 않는다. 기본 목표는 설정에서 바꿀 수 있다.
+        try{if(learning?.needsOnboarding())learning.completeOnboarding();}catch{}
+        if(!win.isDestroyed())win.hide();
+        resolve(win);
+      };
+      onboardingDone=finish;
+      win.on('close',event=>{if(!parent&&!done)event.preventDefault();finish();});
+      win.on('closed',()=>{if(onboardingWindow===win)onboardingWindow=null;finish();});
+      void win.loadFile(onboardingPage);
+    });
+    const releaseOnboarding=win=>{if(onboardingWindow===win)onboardingWindow=null;if(win&&!win.isDestroyed())win.destroy();};
+    handle('openOnboarding',async()=>{
+      if(onboardingWindow){onboardingWindow.focus();return;}
+      releaseOnboarding(await showOnboarding(window));
+      return learning.snapshot().settings;
     });
     handle('storageState',storageState);
     handle('openStorageFolder',async()=>{const error=await shell.openPath(directory);if(error)throw new Error(error);});
@@ -155,6 +202,12 @@ else {
     ipcMain.on('practice:closeReady',event=>{
       if (event.sender === window?.webContents) {closing=true;window.close();}
     });
+    Menu.setApplicationMenu(Menu.buildFromTemplate([
+      {label:appName,submenu:[{label:`${appName} 정보`,role:'about'},{type:'separator'},...(process.platform==='darwin'?[{label:'가리기',role:'hide'},{label:'다른 앱 가리기',role:'hideOthers'},{type:'separator'}]:[]),{label:'종료',role:'quit'}]},
+      {label:'편집',submenu:[{label:'실행 취소',role:'undo'},{label:'다시 실행',role:'redo'},{type:'separator'},{label:'잘라내기',role:'cut'},{label:'복사',role:'copy'},{label:'붙여넣기',role:'paste'},{label:'모두 선택',role:'selectAll'}]},
+      {label:'보기',submenu:[{label:'확대',role:'zoomIn'},{label:'축소',role:'zoomOut'},{label:'실제 크기',role:'resetZoom'},{label:'전체 화면',role:'togglefullscreen'}]}
+    ]));
+    const firstRun=onboardingAllowed&&storageState().status!=='blocked'&&learning?.needsOnboarding()?await showOnboarding():null;
     window=new BrowserWindow({width:1440,height:940,minWidth:1100,minHeight:750,title:appName,backgroundColor:'#15141b',show:process.env.YOURSQL_TEST_HIDDEN!=='1',
       webPreferences:{preload:path.join(__dirname,'preload.cjs'),nodeIntegration:false,contextIsolation:true,sandbox:true}});
     window.webContents.setWindowOpenHandler(()=>({action:'deny'}));
@@ -179,12 +232,8 @@ else {
     window.on('unresponsive',()=>{unavailable=true;});
     window.on('responsive',()=>{unavailable=false;});
     window.on('close',event=>{if(unavailable)closing=true;if (!closing) {event.preventDefault();window.webContents.send('practice:beforeClose');}});
-    Menu.setApplicationMenu(Menu.buildFromTemplate([
-      {label:appName,submenu:[{label:`${appName} 정보`,role:'about'},{type:'separator'},...(process.platform==='darwin'?[{label:'가리기',role:'hide'},{label:'다른 앱 가리기',role:'hideOthers'},{type:'separator'}]:[]),{label:'종료',role:'quit'}]},
-      {label:'편집',submenu:[{label:'실행 취소',role:'undo'},{label:'다시 실행',role:'redo'},{type:'separator'},{label:'잘라내기',role:'cut'},{label:'복사',role:'copy'},{label:'붙여넣기',role:'paste'},{label:'모두 선택',role:'selectAll'}]},
-      {label:'보기',submenu:[{label:'확대',role:'zoomIn'},{label:'축소',role:'zoomOut'},{label:'실제 크기',role:'resetZoom'},{label:'전체 화면',role:'togglefullscreen'}]}
-    ]));
     await window.loadFile(page);
+    if(firstRun)releaseOnboarding(firstRun);
     const sendEngine=()=>{if(window&&!window.isDestroyed())window.webContents.send('practice:engineChanged',engine.state());};
     engine.onDisconnect=sendEngine;
     void starting.then(sendEngine);

@@ -1,7 +1,7 @@
 {
   "name": "yoursql",
   "productName": "YourSQL",
-  "version": "0.0.18",
+  "version": "0.0.19",
   "description": "매일 익히는 SQL 학습장",
   "private": true,
   "main": "main.cjs",
@@ -22,7 +22,8 @@
     "release": "node scripts/release.cjs",
     "test:recovery": "node tests/recovery-ui.cjs",
     "test:daily-reminder": "node tests/daily-reminder-ui.cjs",
-    "test:reminder-native": "node tests/reminder-native.cjs"
+    "test:reminder-native": "node tests/reminder-native.cjs",
+    "test:onboarding": "node tests/onboarding-ui.cjs"
   },
   "dependencies": {
     "mysql2": "3.24.3"

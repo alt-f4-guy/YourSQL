@@ -492,3 +492,24 @@ test('정답을 본 날 맞힌 문제는 다음 날 한 번 복습하고 빈칸 
     const {PracticeStore}=require('../lib/core.cjs');assert.equal(new PracticeStore(dir).study(now,store.studyDates()).current,4);
   }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
+test('첫 실행 안내는 기록 없는 새 설치에서만 열고 목표를 저장한다',()=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'sql-onboarding-test-'));
+  try {
+    const now=new Date(2026,11,15,10,0);
+    let store=new Learning(dir,()=>now);
+    assert.equal(store.needsOnboarding(),true);
+    assert.equal(store.onboardingState().first,true);
+    assert.throws(()=>store.completeOnboarding(0),/1 이상의 정수/);
+    assert.deepEqual(store.completeOnboarding(3),{dailyCycles:3,unitCount:40});
+    store=new Learning(dir,()=>now);
+    assert.equal(store.needsOnboarding(),false);
+    assert.equal(store.snapshot().today.goalCycles,3);
+    // 건너뛰기는 기존 목표를 유지한다.
+    store.completeOnboarding();
+    assert.equal(store.dailyCycles(),3);
+    // 이전 버전에서 학습한 기록이 있으면 업데이트 후에도 안내를 열지 않는다.
+    const legacy=fs.mkdtempSync(path.join(os.tmpdir(),'sql-onboarding-legacy-'));
+    try{new Learning(legacy,()=>now).snapshot();assert.equal(new Learning(legacy,()=>now).needsOnboarding(),false);}
+    finally{fs.rmSync(legacy,{recursive:true,force:true});}
+  } finally {fs.rmSync(dir,{recursive:true,force:true});}
+});

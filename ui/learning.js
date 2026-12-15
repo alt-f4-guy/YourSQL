@@ -453,6 +453,11 @@
     await refresh();
     if(await show('today'))for(const dialog of document.querySelectorAll('dialog[open]'))dialog.close();
   }));
+  $('open-onboarding').addEventListener('click',safely(async()=>{
+    $('settings-dialog').close();
+    await api.openOnboarding();
+    await refresh();renderReminder(await api.reminderState());
+  }));
   $('open-settings').addEventListener('click',safely(async()=>{await refresh();renderReminder(await api.reminderState());$('settings-dialog').showModal();}));
   for(const id of ['hint','solution'])$(id).addEventListener('click',safely(async()=>{if(workspace?.current())await api.learningAssist(workspace.current());}));
   $('activity-history').addEventListener('click',()=>$('open-history').click());

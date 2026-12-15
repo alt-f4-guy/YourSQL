@@ -1,0 +1,69 @@
+/* 첫 실행 안내 창. 본 창과 같은 테마 변수만 사용한다. */
+body{height:100vh;display:flex;flex-direction:column;background:var(--panel);overflow:hidden;font-size:14px}
+.ob-head{flex:none;display:flex;align-items:center;gap:20px;padding:14px 22px;border-bottom:1px solid var(--line);background:var(--toolbar);-webkit-app-region:drag}
+.ob-brand{font-weight:600;font-size:13px}
+.ob-steps{display:flex;gap:4px;margin:0 0 0 auto;padding:0;list-style:none;counter-reset:step}
+.ob-steps li{counter-increment:step;font-size:12px;color:var(--muted);padding:4px 8px;border-radius:999px;white-space:nowrap}
+.ob-steps li::before{content:counter(step) " ";font-variant-numeric:tabular-nums;opacity:.7}
+.ob-steps li.done{color:var(--text)}
+.ob-steps li.done::before{content:"✓ ";opacity:1;color:var(--success)}
+.ob-steps li[aria-current]{background:var(--selected);color:var(--accent);font-weight:600}
+.ob-main{flex:1;overflow:auto;padding:34px 48px 20px}
+.ob-page h1{font-size:26px;letter-spacing:-.6px;margin:6px 0 14px;outline:0}
+.ob-eyebrow{margin:0;color:var(--accent);font-size:12px;font-weight:600}
+.ob-lead{line-height:1.75;margin:0 0 22px;color:var(--text)}
+.ob-note{color:var(--muted);line-height:1.7;margin:18px 0 0;font-size:13px}
+.ob-points{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.ob-points li{display:grid;grid-template-columns:96px 1fr;gap:12px;padding:12px 14px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.ob-points span{color:var(--muted)}
+.ob-flow{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,1fr);gap:10px;position:relative}
+.ob-flow li{padding:14px;border:1px solid var(--line);border-radius:8px;background:var(--bg);display:grid;gap:6px;position:relative}
+.ob-flow li+li::before{content:"→";position:absolute;left:-14px;top:50%;transform:translate(-50%,-50%);color:var(--muted);font-size:13px}
+.ob-flow b{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:var(--accent);color:var(--on-accent);font-size:12px}
+.ob-flow span{color:var(--muted);font-size:12px;line-height:1.55}
+.ob-demo{margin-top:16px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:14px 16px}
+.ob-demo-label{margin:0 0 8px;color:var(--muted);font-size:12px}
+.ob-code{margin:0;font:13px/1.8 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--text);white-space:pre-wrap}
+.ob-blank{font:inherit;border:1px dashed var(--accent);border-radius:4px;background:var(--selected);color:var(--accent);padding:0 8px;cursor:pointer}
+.ob-blank.filled{border-style:solid;border-color:var(--success);color:var(--success);background:transparent;cursor:default}
+.ob-demo-feedback{margin:8px 0 0;font-size:12px;color:var(--muted)}
+.ob-presets{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.ob-presets button{border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:16px 14px;text-align:left;display:grid;gap:4px;cursor:pointer;color:var(--text)}
+.ob-presets button strong{font-size:17px}
+.ob-presets button span{color:var(--muted);font-size:12px}
+.ob-presets button:hover{border-color:var(--accent)}
+.ob-presets button[aria-checked="true"]{border-color:var(--accent);background:var(--selected);box-shadow:inset 0 0 0 1px var(--accent)}
+.ob-custom{display:flex;align-items:center;gap:8px;margin-top:16px}
+.ob-custom label{color:var(--muted);margin-right:4px}
+.ob-custom input{width:64px;height:30px;text-align:center;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--text);font-variant-numeric:tabular-nums}
+.ob-custom .button{width:30px;height:30px;padding:0;font-size:15px}
+.ob-summary{margin-top:18px;padding:14px 16px;border-radius:8px;background:var(--bg);border:1px solid var(--line)}
+.ob-summary p{margin:0;line-height:1.7}
+.ob-summary p+p{color:var(--muted);font-size:13px}
+.ob-error{margin:12px 0 0;color:var(--red);font-size:13px;line-height:1.6}
+.ob-toggle{display:flex;gap:12px;align-items:flex-start;padding:16px;border:1px solid var(--line);border-radius:8px;background:var(--bg);cursor:pointer}
+.ob-toggle input{appearance:none;flex:none;width:38px;height:22px;border-radius:11px;background:var(--control);position:relative;cursor:pointer;margin:0;transition:background .15s}
+.ob-toggle input::after{content:"";position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 2px #0004;transition:transform .15s}
+.ob-toggle input:checked{background:var(--accent)}
+.ob-toggle input:checked::after{transform:translateX(16px)}
+.ob-toggle span{display:grid;gap:4px}
+.ob-toggle small{color:var(--muted);font-size:13px;line-height:1.6}
+.ob-test{display:flex;align-items:center;gap:10px;margin-top:12px}
+.ob-test span{color:var(--muted);font-size:12px}
+.ob-tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:16px}
+.ob-tabs button{border:0;background:none;padding:9px 12px;color:var(--muted);font-weight:600;cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px}
+.ob-tabs button[aria-selected="true"]{color:var(--accent);border-bottom-color:var(--accent)}
+.ob-tour{padding:4px 2px}
+.ob-tour h2{margin:0 0 8px;font-size:17px}
+.ob-tour p{margin:0 0 10px;line-height:1.7}
+.ob-tour ul{margin:0;padding-left:18px;color:var(--muted);line-height:1.9}
+.ob-final{margin:0;display:grid;gap:8px}
+.ob-final div{display:grid;grid-template-columns:96px 1fr;gap:12px;padding:14px 16px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.ob-final dt{color:var(--muted)}
+.ob-final dd{margin:0;font-weight:600}
+.ob-foot{flex:none;display:flex;align-items:center;gap:12px;padding:14px 22px;border-top:1px solid var(--line);background:var(--toolbar)}
+.ob-foot>div{margin-left:auto;display:flex;gap:8px}
+.ob-foot .button{padding:7px 16px;font-size:13px}
+.ob-position{color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
+@media (prefers-reduced-motion:reduce){.ob-toggle input,.ob-toggle input::after{transition:none}}
+.ob-custom input::-webkit-inner-spin-button,.ob-custom input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
