@@ -40,6 +40,9 @@ jobs:
       - name: 첫 실행 안내 검사
         if: ${{ !inputs.build_only }}
         run: npm run test:onboarding
+      - name: 세트 완료 확인·목표 달성 창 검사
+        if: ${{ !inputs.build_only }}
+        run: npm run test:reminder
       - name: Windows Setup 생성
         run: npm run release
       - name: 설치·재설치·실행·제거 검사
