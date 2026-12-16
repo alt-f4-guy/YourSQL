@@ -3,7 +3,7 @@
   const $=id=>document.getElementById(id),api=window.practice;
   let data,workspace,mode='today',session=[],sessionIndex=0,sessionKind='daily',card,working=false;
   const drafts=new Map();
-  let lastDailyState,reminderPending;
+  let lastDailyState,reminderPending,cyclePending;
   let selectedDate;
   let queryOrigin='catalog';
   let queryStatus='all';
@@ -48,17 +48,39 @@
   function showReviewReminder(){
     if(reminderPending!==data.today.date||!workspace||document.querySelector('dialog[open]'))return;
     if(localStorage.getItem('review-reminder-date')===reminderPending){reminderPending=null;return;}
+    // 목표 달성 창은 오늘 푼 양과 연속 학습일을 함께 보여 성취를 확인하게 한다.
+    const t=data.today,goal=dailyGoal(),solved=data.history[t.date]?.total??t.done.length+t.queriesDone.length,cycles=t.completedCycleCount??goal.cycles;
+    $('goal-praise').textContent=cycles>1?`${cycles}세트를 모두 끝냈어요. 정말 잘했어요!`:'오늘 목표를 끝냈어요. 정말 잘했어요!';
+    const stat=(label,value)=>{const item=node('div');item.append(node('span',label),node('strong',value));return item;};
+    const streak=stat('연속 학습','—');
+    $('goal-stats').replaceChildren(stat('푼 문제',`${solved}문제`),stat('완료 세트',`${cycles}세트`),streak);
+    void api.study().then(study=>{streak.lastChild.textContent=`${study.current}일`;}).catch(()=>{});
     $('review-reminder-copy').textContent=reviews().length?`오늘 복습할 문제 ${reviews().length}개가 있어요. 지금 이어서 풀어볼까요?`:reviewEmpty();
     $('reminder-start-review').hidden=!reviews().length;
+    $('goal-home').classList.toggle('primary',!reviews().length);
     $('review-reminder-dialog').showModal();
     localStorage.setItem('review-reminder-date',reminderPending);reminderPending=null;
+  }
+  // 하루 목표 중간이나 추가 학습에서 세트를 마치면 홈을 거치지 않고 다음 세트를 고르게 한다.
+  function showCycleDialog(){
+    if(cyclePending!==data.today.date||!workspace||document.querySelector('dialog[open]'))return;
+    cyclePending=null;
+    if(!data.hasMore||data.today.courseComplete||!data.today.currentCycleComplete)return;
+    const goal=dailyGoal(),done=data.today.completedCycleCount??0,extra=done>goal.cycles;
+    $('cycle-dialog-eyebrow').textContent=extra?'추가 학습 완료':`목표 ${goal.cycles}세트 중 ${done}세트 완료`;
+    $('cycle-dialog-title').textContent=extra?`추가 ${done-goal.cycles}세트를 마쳤어요!`:`${done}번째 세트를 마쳤어요!`;
+    $('cycle-dialog-copy').textContent=extra?'한 세트 더 이어서 풀까요?':`오늘 목표까지 ${goal.cycles-done}세트 남았어요. 다음 세트를 바로 시작할까요?`;
+    $('cycle-dialog').showModal();
   }
   async function refresh(){data=await api.learning();render();}
   function render(){
     const t=data.today,total=t.done.length+t.queriesDone.length,due=reviews(),goal=dailyGoal(),goalCycles=goal.cycles,completedCycles=t.completedCycleCount??0,currentComplete=Boolean(t.currentCycleComplete),goalComplete=Boolean(t.goalComplete??data.history[t.date]?.complete),courseComplete=Boolean(t.courseComplete),cycleNumber=(t.completedCycles?.length||0)+1,extraCycles=Math.max(0,completedCycles-goalCycles),goalProgress=Math.min(completedCycles,goalCycles);
     const carried=(t.carriedBlanks?.length||0)+(t.carriedQueries?.length||0);
-    if(lastDailyState?.date===t.date&&!lastDailyState.complete&&goalComplete)reminderPending=t.date;
-    lastDailyState={date:t.date,complete:goalComplete};
+    const newlyComplete=lastDailyState?.date===t.date&&!lastDailyState.complete&&goalComplete;
+    if(newlyComplete)reminderPending=t.date;
+    // 목표를 막 달성한 세트는 축하 창이 대신 맡는다.
+    else if(lastDailyState?.date===t.date&&completedCycles>lastDailyState.cycles)cyclePending=t.date;
+    lastDailyState={date:t.date,complete:goalComplete,cycles:completedCycles};
     $('today-date').textContent=formatDate(t.date);
     // 남은 문제 수 하나로 안내하고, 세트 정보는 하루에 여러 세트를 풀 때만 덧붙인다.
     const extra=goalComplete&&!currentComplete&&!courseComplete,remaining=courseComplete?0:(currentComplete?0:8-total)+(extra?0:Math.max(0,goalCycles-completedCycles-(currentComplete?0:1))*8),target=extra||goalComplete?8:goalCycles*8;
@@ -105,7 +127,7 @@
     renderReview($('review-list'),due,true);
     renderReview($('upcoming-list'),Object.entries(data.records).filter(([,r])=>r.kind&&r.due>t.date).map(([id,r])=>({id,...r})).sort((a,b)=>a.due.localeCompare(b.due)),false);
     $('start-review').disabled=!due.length||!workspace;
-    showReviewReminder();
+    showReviewReminder();showCycleDialog();
   }
   function renderHome(today,due){
     const review=$('home-review');review.replaceChildren();
@@ -377,20 +399,24 @@
   $('next-blank').addEventListener('click',safely(next));
   $('leave-lesson').addEventListener('click',safely(()=>show({daily:'today',review:'review'}[sessionKind]||'concept')));
   $('start-daily').addEventListener('click',safely(daily));
-  $('start-extra').addEventListener('click',safely(async()=>{
+  async function startNextSet(){
     if(working||!workspace||workspace.busy())return;
     if(!await workspace.saveDraft())return;
     working=true;$('start-extra').disabled=true;
     try{data=await api.startExtra();render();}finally{working=false;}
     await daily();
-  }));
+  }
+  $('start-extra').addEventListener('click',safely(startNextSet));
+  $('cycle-next').addEventListener('click',safely(async()=>{$('cycle-dialog').close();await startNextSet();}));
+  $('cycle-home').addEventListener('click',safely(async()=>{$('cycle-dialog').close();await refresh();await show('today');}));
+  $('goal-home').addEventListener('click',safely(async()=>{$('review-reminder-dialog').close();await refresh();await show('today');}));
   $('start-blanks').addEventListener('click',safely(async()=>{await refresh();const ids=data.today.blanks.filter(id=>!data.today.done.includes(id));await startSession(ids.length?ids:data.today.blanks,'daily');}));
   $('start-review').addEventListener('click',safely(startReview));
   $('reminder-start-review').addEventListener('click',safely(async()=>{
     $('review-reminder-dialog').close();await refresh();
     if(reviews().length)await startReview();else await show('review');
   }));
-  document.querySelectorAll('dialog').forEach(dialog=>dialog.addEventListener('close',safely(showReviewReminder)));
+  document.querySelectorAll('dialog').forEach(dialog=>dialog.addEventListener('close',safely(()=>{showReviewReminder();showCycleDialog();})));
   for(const button of $('query-status').children)button.addEventListener('click',()=>{queryStatus=button.dataset.queryStatus;catalogScroll=0;renderCatalog();});
   $('query-search').addEventListener('input',()=>{querySearch=$('query-search').value;catalogScroll=0;renderCatalog();});
   $('query-back').addEventListener('click',safely(async()=>{const target=queryKind()==='review'?'review':'catalog';await refresh();await show(target);}));

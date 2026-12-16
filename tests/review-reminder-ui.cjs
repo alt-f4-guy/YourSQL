@@ -8,7 +8,36 @@ const {Learning}=require('../lib/learning.cjs');
 const root=path.resolve(__dirname,'..');
 const executable=process.argv.includes('--root-copy')?path.join(root,'YourSQL.app/Contents/MacOS/YourSQL'):process.env.YOURSQL_TEST_EXECUTABLE;
 
+// 목표 중간 세트를 마치면 확인 창이 뜨고 '아니오'는 홈으로 나간다.
+async function cycleCheck(){
+  const directory=fs.mkdtempSync(path.join(os.tmpdir(),'yoursql-cycle-'));
+  let app;
+  try{
+    fs.writeFileSync(path.join(directory,'updates.json'),JSON.stringify({repository:''}));
+    const learning=new Learning(directory,()=>new Date());learning.setDailyGoal(2);
+    const today=learning.snapshot().today;
+    for(const id of today.blanks.slice(0,-1))learning.answer({id,answer:learning.card(id).answer});
+    for(const id of today.queries)learning.queryResult(id,{status:'correct'});
+    const last=learning.card(today.blanks.at(-1));
+    app=await electron.launch({...(executable?{executablePath:executable,args:[]}:{args:[root]}),env:{...process.env,SQL_PRACTICE_DATA_DIR:directory,YOURSQL_TEST_HIDDEN:process.platform==='darwin'?'1':'0'},timeout:60000});
+    const page=await app.firstWindow();
+    await page.waitForFunction(()=>!document.getElementById('start-daily').disabled);
+    assert.equal(await page.locator('#cycle-dialog').isVisible(),false,'시작할 때는 이미 끝난 세트를 다시 묻지 않는다');
+    await page.locator('#start-daily').click();await page.locator('#begin-blanks').click();
+    await page.locator('#blank-input').fill(last.answer);await page.locator('#blank-check').click();
+    await page.locator('#cycle-dialog').waitFor({state:'visible',timeout:5000});
+    assert.match(await page.locator('#cycle-dialog-title').textContent(),/1번째 세트를 마쳤어요/);
+    assert.equal(await page.locator('#review-reminder-dialog').isVisible(),false);
+    await page.locator('#cycle-home').click();
+    await page.locator('#today-screen').waitFor({state:'visible'});
+    assert.equal(await page.locator('#start-extra').textContent(),'다음 세트 시작');
+    assert.equal(await page.locator('#cycle-dialog').isVisible(),false);
+    console.log('세트 완료 확인: 아니오 선택 시 홈 이동 검사 통과');
+  }finally{if(app)await app.close();fs.rmSync(directory,{recursive:true,force:true});}
+}
+
 async function main(){
+  await cycleCheck();
   for(const kind of ['due-first','upcoming','due','none']){
     const directory=fs.mkdtempSync(path.join(os.tmpdir(),'yoursql-reminder-'));
     let app;
@@ -64,6 +93,8 @@ async function main(){
       else if(kind==='upcoming')assert.ok(copy.includes(learning.after(1).replaceAll('-','.')));
       else assert.match(copy,/예정된 복습이 없/);
       assert.equal(await page.locator('#reminder-start-review').isVisible(),kind==='due');
+      assert.match(await page.locator('#goal-stats').textContent(),/16문제.*2세트.*연속 학습/);
+      await page.waitForFunction(()=>/\d+일/.test(document.getElementById('goal-stats').lastChild.textContent));
       assert.equal(await page.locator('#review-reminder-dialog').evaluate(el=>el.contains(document.activeElement)),true);
       await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setSize(1100,750));
       await page.screenshot({path:path.join(root,'artifacts',`review-reminder-${kind}.png`)});
@@ -71,6 +102,9 @@ async function main(){
         await page.locator('#reminder-start-review').click();
         await page.waitForFunction(()=>document.getElementById('session-position').textContent.startsWith('복습'));
         assert.equal(await page.locator('#blank-input').isEnabled(),true);
+      }else if(kind==='none'){
+        await page.locator('#goal-home').click();
+        await page.locator('#today-screen').waitFor({state:'visible'});
       }else await page.keyboard.press('Escape');
       await page.evaluate(()=>window.learningUI.refresh());
       assert.equal(await page.locator('#review-reminder-dialog').isVisible(),false);

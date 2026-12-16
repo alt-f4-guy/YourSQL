@@ -114,3 +114,16 @@ html,body{height:100%}body{height:100dvh;min-height:0}.topbar{flex-shrink:0}
 
 /* 남은 문제 수와 진도 막대를 한 묶음으로 읽히게 한다. */
 .daily-progress #daily-progress-label{margin:0}.daily-progress>strong{margin:2px 0 12px}.daily-progress strong span:last-child{font-size:16px}
+
+/* 세트 완료 확인과 하루 목표 달성 창은 한 번에 다음 행동 하나를 고르게 한다. */
+#cycle-dialog{max-width:440px}#cycle-dialog .dialog-copy{line-height:1.7}
+.goal-dialog{max-width:460px;text-align:center}.goal-dialog .dialog-head{text-align:left}
+.goal-celebration{display:flex;justify-content:center;padding:4px 0 8px}
+.goal-mark{width:64px;height:64px;border-radius:50%;display:grid;place-items:center;font-size:32px;font-weight:700;color:var(--success);background:var(--selected);box-shadow:0 0 0 6px color-mix(in srgb,var(--success) 14%,transparent);animation:goal-pop .45s cubic-bezier(.2,1.4,.4,1) both}
+.goal-praise{margin:4px 20px 14px;font-size:15px;font-weight:600}
+.goal-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 20px 14px}
+.goal-stats div{border:1px solid var(--line);border-radius:8px;padding:10px 6px;display:flex;flex-direction:column;gap:4px}
+.goal-stats span{color:var(--muted);font-size:12px}.goal-stats strong{font-size:18px}
+.goal-dialog .update-actions{justify-content:center}
+@keyframes goal-pop{from{transform:scale(.4);opacity:0}to{transform:scale(1);opacity:1}}
+@media(prefers-reduced-motion:reduce){.goal-mark{animation:none}}

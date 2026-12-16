@@ -485,9 +485,12 @@ async function main(){
     await page.locator('[aria-label="설정 닫기"]').click();
     const answers=new Map(require('../content/lessons.cjs').flatMap(u=>u.cards).map(c=>[c.id,c.answer]));
     for(let cycle=2;cycle<=3;cycle++){
-      assert.equal(await page.locator('#start-extra').isVisible(),true);
-      await page.screenshot({path:path.join(root,'artifacts',`extra-cycle-${cycle}-start.png`)});
-      await page.locator('#start-extra').click();
+      // 2세트는 홈의 버튼으로, 3세트는 세트 완료 확인 창의 '예'로 바로 시작한다.
+      if(cycle===2){
+        assert.equal(await page.locator('#start-extra').isVisible(),true);
+        await page.screenshot({path:path.join(root,'artifacts',`extra-cycle-${cycle}-start.png`)});
+        await page.locator('#start-extra').click();
+      }
       await page.locator('#begin-blanks').click();
       const assigned=(await page.evaluate(()=>window.practice.learning())).today;
       for(let i=0;i<assigned.blanks.length;i++){
@@ -512,7 +515,14 @@ async function main(){
         await page.locator('#editor').fill(solution.sql);await page.locator('#submit').click();
         await page.waitForFunction(()=>document.getElementById('grade-panel').textContent.includes('정답입니다'),null,{timeout:60000});
       }
-      await page.locator('#query-return').click();
+      if(cycle===2){
+        await page.locator('#cycle-dialog').waitFor({state:'visible'});
+        assert.match(await page.locator('#cycle-dialog-title').textContent(),/2번째 세트를 마쳤어요/);
+        assert.match(await page.locator('#cycle-dialog-copy').textContent(),/1세트 남았어요/);
+        assert.equal(await page.locator('#cycle-next').evaluate(el=>el===document.activeElement),true);
+        await page.screenshot({path:path.join(root,'artifacts','cycle-dialog.png')});
+        await page.locator('#cycle-next').click();
+      }else await page.locator('#query-return').click();
       await page.waitForFunction(total=>document.getElementById('calendar-detail').textContent.includes(`${total}문제 완료`),cycle*8);
       assert.equal(await page.locator(`[data-date="${today}"] small`).textContent(),cycle===3?`${cycle*8} ✓`:`${cycle*8}`);
       assert.equal((await page.evaluate(()=>window.practice.learning())).completedDays,cycle===3?1:0);
