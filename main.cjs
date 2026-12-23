@@ -1,5 +1,5 @@
 // 앱 창, 네이티브 파일 대화상자, 로컬 엔진의 생명주기를 연결한다.
-const {app,BrowserWindow,ipcMain,dialog,Menu,session,shell,Notification,powerMonitor} = require('electron');
+const {app,BrowserWindow,ipcMain,dialog,Menu,session,shell,Notification,powerMonitor,nativeTheme} = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const {pathToFileURL} = require('node:url');
@@ -238,6 +238,12 @@ else {
     engine.onDisconnect=sendEngine;
     void starting.then(sendEngine);
   };
+  // Windows는 실행 파일 아이콘이 하나뿐이라 실행 중인 창의 아이콘만 시스템 모드에 맞춘다.
+  if(process.platform==='win32'){
+    const setIcon=win=>win.setIcon(path.join(__dirname,'assets',nativeTheme.shouldUseDarkColors?'icon-dark.ico':'icon.ico'));
+    app.on('browser-window-created',(_event,win)=>setIcon(win));
+    nativeTheme.on('updated',()=>BrowserWindow.getAllWindows().forEach(setIcon));
+  }
   app.whenReady().then(async()=>{
     reminderRuntime=createReminderRuntime({app,Notification,powerMonitor,shell,recover:!reminderMode,onOpen:()=>void openToday(),onChanged:value=>{if(window&&!window.isDestroyed())window.webContents.send('practice:reminderChanged',value);}});
     await reminderRuntime.start();

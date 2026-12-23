@@ -1,0 +1,3 @@
+{"fill-specializations":[{"value":{"linear-gradient":["srgb:0.16863,0.54902,1.00000,1.00000","srgb:0.00000,0.33725,0.76078,1.00000"]}},{"appearance":"dark","value":{"solid":"srgb:0.00000,0.00000,0.00000,1.00000"}}],
+"groups":[{"layers":[{"image-name":"left.svg","name":"left","glass":false},{"image-name":"right.svg","name":"right","glass":false}],"shadow":{"kind":"none","opacity":0},"translucency":{"enabled":false,"value":0}}],
+"supported-platforms":{"squares":["macOS"]}}
