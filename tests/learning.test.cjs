@@ -513,3 +513,14 @@ test('첫 실행 안내는 기록 없는 새 설치에서만 열고 목표를 �
     finally{fs.rmSync(legacy,{recursive:true,force:true});}
   } finally {fs.rmSync(dir,{recursive:true,force:true});}
 });
+
+test('문자열 안쪽 빈칸은 따옴표까지 입력해도 정답으로 본다',t=>{
+  const directory=fs.mkdtempSync(path.join(os.tmpdir(),'yoursql-quoted-'));
+  t.after(()=>fs.rmSync(directory,{recursive:true,force:true}));
+  const learning=new Learning(directory);
+  for(const [id,answer] of [['blank14','김%'],['blank15','__'],['unit5_variant2','SQL%'],['unit10_variant2','%Y-%m']]){
+    assert.equal(learning.answer({id,answer:`'${answer}'`}).correct,true,id);
+    assert.equal(learning.answer({id,answer}).correct,true,id);
+    for(const wrong of [`'${answer}`,`${answer}'`,`''${answer}''`,`'${answer}x'`])assert.equal(learning.answer({id,answer:wrong}).correct,false,wrong);
+  }
+});

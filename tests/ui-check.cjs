@@ -291,6 +291,9 @@ async function main(){
     await page.locator('#leave-lesson').click();
     assert.equal(await page.locator('#today-screen').isVisible(),true);
     await page.locator('#start-daily').click();await page.locator('#begin-blanks').click();
+    // 초점 테두리가 빈칸 바로 옆의 따옴표·괄호를 덮지 않아야 한다.
+    await page.locator('#blank-input').focus();
+    assert.ok(await page.locator('#blank-input').evaluate(el=>{const s=getComputedStyle(el),ring=parseFloat(s.outlineWidth)+parseFloat(s.outlineOffset);return ring>0&&Math.min(parseFloat(s.marginLeft),parseFloat(s.marginRight))>=ring;}),'빈칸 옆 글자가 초점 테두리에 가리지 않아야 한다');
     await page.locator('#blank-input').fill('WRONG');await page.locator('#blank-check').click();
     await page.locator('#blank-feedback').waitFor({state:'visible'});
     assert.match(await page.locator('#blank-feedback').textContent(),/복습에 등록.*첫 복습:/);
